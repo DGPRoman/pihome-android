@@ -217,6 +217,13 @@ checks every pull request gets, a release build shrunk by R8 and signed, and a G
 with the APK and its SHA-256. The version code comes from the tag, 1.2.3 being 1002003, so each
 release installs over the one before it.
 
+Merging is usually all it takes. On every push to `main`,
+[auto-release.yml](.github/workflows/auto-release.yml) reads the commits since the last tag
+([next-version.sh](.github/scripts/next-version.sh)): a breaking change raises the major version,
+`feat` the minor, `fix` or `perf` the patch. It then tags that version and starts release.yml on
+it. Anything else, docs, CI, tests, refactors and dependency bumps, waits for the next release
+that has one of those. To release anyway, push a tag by hand:
+
 ```bash
 git tag -a v1.0.0 -m "pihome 1.0.0" && git push origin v1.0.0
 ```
