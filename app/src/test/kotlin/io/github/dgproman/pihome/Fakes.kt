@@ -5,6 +5,7 @@ import io.github.dgproman.pihome.hub.Account
 import io.github.dgproman.pihome.hub.AccountChange
 import io.github.dgproman.pihome.hub.AutomationRule
 import io.github.dgproman.pihome.hub.Device
+import io.github.dgproman.pihome.hub.HouseEvent
 import io.github.dgproman.pihome.hub.Hub
 import io.github.dgproman.pihome.hub.HubAddress
 import io.github.dgproman.pihome.hub.HubErrorKind
@@ -28,6 +29,7 @@ import io.github.dgproman.pihome.session.SavedSession
 import io.github.dgproman.pihome.widget.WidgetHost
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -54,6 +56,9 @@ class FakeHubs : Hubs {
     var setAllRelays: suspend (Boolean) -> List<Relay> = { emptyList() }
     var setAutomatic: suspend (String, Boolean) -> Relay = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
     var sensors: suspend () -> List<Sensor> = { emptyList() }
+
+    /** No stream, as from a hub too old to have one, unless a test gives one. */
+    var events: () -> Flow<HouseEvent> = { flow { throw failure(HubErrorKind.NOT_FOUND) } }
     var devices: suspend () -> List<Device> = { emptyList() }
     var rules: suspend () -> List<AutomationRule> = { emptyList() }
     var accounts: suspend () -> List<Account> = { emptyList() }
@@ -130,6 +135,11 @@ class FakeHubs : Hubs {
             override suspend fun sensors(): List<Sensor> {
                 calls += "sensors"
                 return this@FakeHubs.sensors()
+            }
+
+            override fun events(): Flow<HouseEvent> {
+                calls += "events"
+                return this@FakeHubs.events()
             }
 
             override suspend fun devices(): List<Device> {

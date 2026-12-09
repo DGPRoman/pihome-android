@@ -1,5 +1,8 @@
 package io.github.dgproman.pihome.hub
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
 /**
  * Everything the app asks of one hub, as the person signed in with one token.
  *
@@ -93,6 +96,17 @@ interface Hub {
     ): Relay
 
     suspend fun sensors(): List<Sensor>
+
+    /**
+     * The house as it changes, for as long as it is collected: see [HouseEvent].
+     *
+     * Opens with every relay and every sensor, so collecting it again after it
+     * ended is all it takes to be current. It ends, normally or with a
+     * [HubException], when the connection does; the hub also ends it every half
+     * hour. [HubErrorKind.NOT_FOUND] from a hub too old to have it, which is what
+     * a [Hub] that does not implement this reports too.
+     */
+    fun events(): Flow<HouseEvent> = flow { throw HubException(HubErrorKind.NOT_FOUND, "no live events from this hub") }
 
     suspend fun devices(): List<Device>
 

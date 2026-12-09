@@ -4,12 +4,15 @@ import io.github.dgproman.pihome.FakeHubs
 import io.github.dgproman.pihome.MainDispatcherRule
 import io.github.dgproman.pihome.TestClock
 import io.github.dgproman.pihome.failure
+import io.github.dgproman.pihome.hub.HouseEvent
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.Reading
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.hub.Sensor
 import io.github.dgproman.pihome.session.HOME
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -188,6 +191,106 @@ class HouseViewModelTest {
             polling.cancel()
             advanceTimeBy(Duration.ofMinutes(1).toMillis())
             assertEquals(2, hubs.calls.count { it == "relays" })
+        }
+
+    /** A stream the test speaks on. Each time the model opens it, it gets the next one. */
+    private val streams = ArrayDeque<Channel<HouseEvent>>()
+
+    private fun liveStreams(count: Int): List<Channel<HouseEvent>> {
+        val made = List(count) { Channel<HouseEvent>(Channel.UNLIMITED) }
+        streams.addAll(made)
+        hubs.events = { streams.removeFirst().receiveAsFlow() }
+        return made
+    }
+
+    @Test
+    fun `the stream is opened once the first read answered, and what it says is shown at once`() =
+        runTest {
+            val (stream) = liveStreams(1)
+            val model = model()
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+            assertEquals(listOf("relays", "sensors", "devices", "rules", "events"), hubs.calls)
+
+            val moved = yard.copy(motion = Reading.Value(true, null), lastMotionAt = clock.instant())
+            stream.send(HouseEvent.Relays(listOf(porch.copy(on = true), gate)))
+            stream.send(HouseEvent.SensorChanged(moved))
+            runCurrent()
+
+            assertTrue(model.relay("porch").relay.on)
+            assertEquals(listOf(moved), model.state.value.sensors.data)
+            assertEquals(listOf(porch.copy(on = true), gate), reported.last())
+        }
+
+    @Test
+    fun `while the stream is live the house is read every minute rather than every ten seconds`() =
+        runTest {
+            val (stream) = liveStreams(1)
+            val model = model()
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+            stream.send(HouseEvent.Relays(onHub))
+            runCurrent()
+
+            advanceTimeBy(Duration.ofSeconds(30).toMillis())
+            assertEquals(1, hubs.calls.count { it == "relays" })
+            advanceTimeBy(Duration.ofSeconds(31).toMillis())
+            assertEquals(2, hubs.calls.count { it == "relays" })
+        }
+
+    @Test
+    fun `a stream that breaks is opened again, and its opening state replaces what was shown`() =
+        runTest {
+            val (first, second) = liveStreams(2)
+            val model = model()
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+            first.send(HouseEvent.Relays(onHub))
+            runCurrent()
+
+            first.close(failure(HubErrorKind.OFFLINE))
+            runCurrent()
+            assertEquals(1, hubs.calls.count { it == "events" })
+            advanceTimeBy(Duration.ofSeconds(1).toMillis() + 1)
+            assertEquals(2, hubs.calls.count { it == "events" })
+
+            second.send(HouseEvent.Relays(listOf(porch, gate.copy(on = false))))
+            runCurrent()
+            assertFalse(model.relay("gate").relay.on)
+            assertEquals(0, refused)
+        }
+
+    @Test
+    fun `a stream the hub refuses ends the session like any refused read`() =
+        runTest {
+            val (stream) = liveStreams(1)
+            val model = model()
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+
+            stream.close(failure(HubErrorKind.UNAUTHORIZED))
+            advanceTimeBy(Duration.ofMinutes(2).toMillis())
+
+            assertEquals(1, refused)
+            assertEquals(1, hubs.calls.count { it == "events" })
+        }
+
+    @Test
+    fun `a relay list from the stream does not undo a press under way`() =
+        runTest {
+            val (stream) = liveStreams(1)
+            val answer = CompletableDeferred<Relay>()
+            hubs.setRelay = { _, _ -> answer.await() }
+            val model = model()
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+
+            model.setRelay("porch", on = true)
+            stream.send(HouseEvent.Relays(listOf(porch, gate)))
+            runCurrent()
+
+            assertTrue(model.relay("porch").relay.on)
+            assertTrue(model.relay("porch").pending)
         }
 
     @Test

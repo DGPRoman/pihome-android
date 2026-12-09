@@ -2,6 +2,8 @@ package io.github.dgproman.pihome.hub
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -118,6 +120,19 @@ class HubClient internal constructor(
             reply.parse { text -> HubJson.decodeFromString(SensorList.serializer(), text).sensors.map(::sensorFrom) }
         }
 
+    override fun events(): Flow<HouseEvent> =
+        transport
+            .lines(address.url(EVENTS), token)
+            .serverSentEvents()
+            .mapNotNull { event ->
+                try {
+                    houseEventFrom(event)
+                } catch (e: IllegalArgumentException) {
+                    // SerializationException among them: JSON the hub's schema does not allow.
+                    throw HubException(HubErrorKind.UNREADABLE, "the hub sent an event this client cannot read: ${event.name}", cause = e)
+                }
+            }
+
     override suspend fun devices(): List<Device> = read(listOf("v1", "devices")) { it.decode(DeviceList.serializer()).devices }
 
     override suspend fun rules(): List<AutomationRule> =
@@ -214,6 +229,7 @@ class HubClient internal constructor(
         val SESSION = listOf("v1", "session")
         val RELAYS = listOf("v1", "relays")
         val USERS = listOf("v1", "users")
+        val EVENTS = listOf("v1", "events")
         const val INVITATION = "invitation"
         const val AUTOMATIC = "automatic"
         val RETRY_DELAYS = listOf(1.seconds, 2.seconds)
