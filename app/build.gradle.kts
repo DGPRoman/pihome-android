@@ -35,7 +35,10 @@ val release: Release? =
 
 android {
     namespace = "io.github.dgproman.pihome"
-    compileSdk = 37
+    // Compose 1.13.1 needs the 37.1 platform to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.dgproman.pihome"
