@@ -240,31 +240,37 @@ class HouseTest(
         seen("12:15", substring = true)
     }
 
+    /** The automation chip of the relay at [index], in the order shown. */
+    private fun chip(index: Int = 0) = compose.onAllNodes(hasText(text(R.string.automation_chip)) and hasClickAction())[index]
+
+    private fun automationState(automatic: Boolean) =
+        SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            text(if (automatic) R.string.automation_on else R.string.automation_off),
+        )
+
     @Test
     fun `a relay says automation is on, and turning it off asks first, saying the light goes off too`() {
         show(relays(porch.copy(automatic = true)))
 
-        seen(text(R.string.automation_on))
-        compose.onAllNodes(hasText(text(R.string.automation_off))).assertCountEquals(0)
-        button(text(R.string.automation_turn_off)).performScrollTo().performClick()
+        chip(0).performScrollTo().assert(automationState(true))
+        chip(0).performClick()
         compose.onNodeWithText(text(R.string.automation_off_title, porch.label)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.automation_off_body)).assertIsDisplayed()
         dialogButton(text(R.string.automation_keep)).performClick()
         assertEquals(emptyList<String>(), automationPresses)
 
-        button(text(R.string.automation_turn_off)).performScrollTo().performClick()
+        chip(0).performClick()
         dialogButton(text(R.string.automation_turn_off)).performClick()
         assertEquals(listOf("porch false"), automationPresses)
     }
 
     @Test
-    fun `a relay automation leaves alone is marked beside its name, and turns back on without asking`() {
+    fun `a relay automation leaves alone says so on its chip, and turns back on without asking`() {
         show(relays(gate.copy(automatic = false)))
 
-        // Part of what the switch says of itself, so a screen reader says it with the name.
-        switchFor(gate).assert(hasText(text(R.string.automation_off)))
-        seen(text(R.string.automation_off_note))
-        button(text(R.string.automation_turn_on)).performScrollTo().performClick()
+        chip(0).performScrollTo().assert(automationState(false))
+        chip(0).performClick()
 
         compose.onAllNodes(isDialog()).assertCountEquals(0)
         assertEquals(listOf("gate true"), automationPresses)
@@ -274,19 +280,15 @@ class HouseTest(
     fun `a hub that does not say whether a relay is automatic shows nothing of it`() {
         show(relays(porch, gate))
 
-        listOf(R.string.automation_on, R.string.automation_off, R.string.automation_turn_off, R.string.automation_turn_on).forEach {
-            compose.onAllNodes(hasText(text(it))).assertCountEquals(0)
-        }
+        compose.onAllNodes(hasText(text(R.string.automation_chip))).assertCountEquals(0)
     }
 
     @Test
     fun `a viewer sees whether automation is on, and cannot change it`() {
         show(relays(porch.copy(automatic = true), gate.copy(automatic = false)), mayChange = false)
 
-        seen(text(R.string.automation_on))
-        switchFor(gate).assert(hasText(text(R.string.automation_off)))
-        button(text(R.string.automation_turn_off)).assertIsNotEnabled()
-        button(text(R.string.automation_turn_on)).assertIsNotEnabled()
+        chip(0).performScrollTo().assert(automationState(true)).assertIsNotEnabled()
+        chip(1).performScrollTo().assert(automationState(false)).assertIsNotEnabled()
     }
 
     @Test

@@ -6,10 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -104,6 +112,11 @@ fun RelayList(
     }
 }
 
+/**
+ * One relay as a card that is its own switch: tap anywhere on it. Lit while on.
+ * Beside it, the automation chip; a line under the name says when a rule will
+ * put the relay back.
+ */
 @Composable
 private fun RelaySwitch(
     row: RelayRow,
@@ -121,74 +134,107 @@ private fun RelaySwitch(
             else -> R.string.relay_off
         }
     val spoken = stringResource(if (relay.on) R.string.relay_probably_on else R.string.relay_probably_off)
-    Item {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                // The whole row is the switch, so it is a big target and one thing to a
-                // screen reader: its name, its state, and that it is a switch.
-                .toggleable(
-                    value = relay.on,
-                    enabled = mayChange && !row.pending,
-                    role = Role.Switch,
-                    onValueChange = onSet,
-                ).semantics {
-                    // Only while in doubt. Otherwise the system says on or off in its own words.
-                    if (row.unconfirmed) stateDescription = spoken
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                // Marked while automation may not switch it, so that nobody forgets it is so.
-                NameLine(relay.label) {
-                    if (relay.automatic == false) Badge(stringResource(R.string.automation_off))
+    val enabled = mayChange && !row.pending
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = if (relay.on) colors.primaryContainer else colors.surfaceContainer,
+        contentColor = if (relay.on) colors.onPrimaryContainer else colors.onSurface,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 72.dp)
+                        // The card is the switch, so it is a big target and one thing to a
+                        // screen reader: its name, its state, and that it is a switch.
+                        .toggleable(value = relay.on, enabled = enabled, role = Role.Switch, onValueChange = onSet)
+                        .semantics {
+                            // Only while in doubt. Otherwise the system says on or off in its own words.
+                            if (row.unconfirmed) stateDescription = spoken
+                        }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Bulb(on = relay.on)
+                    Column(Modifier.weight(1f)) {
+                        Text(relay.label, style = MaterialTheme.typography.titleMedium)
+                        val until = relay.holdExpiresAt
+                        Text(
+                            if (until != null && !row.unconfirmed) {
+                                stringResource(if (relay.on) R.string.relay_hold_off else R.string.relay_hold_on, timeOfDay(until, zone))
+                            } else {
+                                stringResource(shown)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (relay.on) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        )
+                    }
                 }
-                // The state in words as well as by the switch's position and colour.
-                Text(
-                    stringResource(shown),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (relay.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                AutomationChip(row, enabled, onAutomatic)
             }
-            Switch(checked = relay.on, onCheckedChange = null, enabled = mayChange && !row.pending)
-        }
-        relay.holdExpiresAt?.let { until ->
-            Note(stringResource(if (relay.on) R.string.relay_hold_off else R.string.relay_hold_on, timeOfDay(until, zone)))
-        }
-        AutomationLine(row, mayChange, onAutomatic)
-        val failure = row.failure
-        when {
-            row.unconfirmed && row.pressed == Control.AUTOMATION -> Problem(stringResource(R.string.automation_unconfirmed))
-            row.unconfirmed -> Problem(stringResource(R.string.relay_unconfirmed))
-            failure != null -> Problem(stringResource(writeMessageFor(failure)))
+            val failure = row.failure
+            val problem =
+                when {
+                    row.unconfirmed && row.pressed == Control.AUTOMATION -> R.string.automation_unconfirmed
+                    row.unconfirmed -> R.string.relay_unconfirmed
+                    failure != null -> writeMessageFor(failure)
+                    else -> null
+                }
+            if (problem != null) {
+                Column(Modifier.padding(start = 16.dp, bottom = 12.dp)) { Problem(stringResource(problem)) }
+            }
         }
     }
 }
 
+/** The light's state at a glance: a bulb, filled in while on. */
+@Composable
+private fun Bulb(on: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (on) colors.primary else colors.surfaceContainerHighest,
+        contentColor = if (on) colors.onPrimary else colors.onSurfaceVariant,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_bulb), contentDescription = null, modifier = Modifier.padding(8.dp))
+    }
+}
+
 /**
- * Whether automation may switch the relay, and the way to change that. Nothing
- * at all from a hub that does not say, which has no such switch to offer.
+ * Whether automation may switch the relay, and the way to change that, in one
+ * chip. Nothing at all from a hub that does not say, which has no such switch.
  */
 @Composable
-private fun AutomationLine(
+private fun AutomationChip(
     row: RelayRow,
-    mayChange: Boolean,
+    enabled: Boolean,
     onAutomatic: (Boolean) -> Unit,
 ) {
     val automatic = row.relay.automatic ?: return
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Note(stringResource(if (automatic) R.string.automation_on else R.string.automation_off_note), Modifier.weight(1f))
+    val state = stringResource(if (automatic) R.string.automation_on else R.string.automation_off)
+    FilterChip(
+        selected = automatic,
         // There for a viewer too, unavailable, as the switch is.
-        TextButton(onClick = { onAutomatic(!automatic) }, enabled = mayChange && !row.pending) {
-            Text(stringResource(if (automatic) R.string.automation_turn_off else R.string.automation_turn_on))
-        }
-    }
+        enabled = enabled,
+        onClick = { onAutomatic(!automatic) },
+        label = { Text(stringResource(R.string.automation_chip)) },
+        leadingIcon =
+            if (automatic) {
+                {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                    )
+                }
+            } else {
+                null
+            },
+        modifier = Modifier.semantics { stateDescription = state },
+    )
 }
 
 /** What to say when a press was refused this way. */
