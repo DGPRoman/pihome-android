@@ -2,9 +2,13 @@ name: Release
 
 # A tag v1.2.3 on main builds pihome-1.2.3.apk, signs it, and publishes it with
 # its SHA-256 as a GitHub release, which is where phones install it from.
+#
+# The tag is pushed by hand, or by auto-release.yml after a merge, which then
+# dispatches this workflow on the tag's ref.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,7 +37,12 @@ jobs:
         id: version
         env:
           TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
+          if [ "$REF_TYPE" != tag ]; then
+            echo "::error::a release is run on a tag, not on the branch $TAG"
+            exit 1
+          fi
           if ! [[ "$TAG" =~ ^v([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
             echo "::error::a release tag is vMAJOR.MINOR.PATCH, each part 0 to 999, not $TAG"
             exit 1
