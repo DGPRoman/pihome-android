@@ -39,6 +39,12 @@ being removed first. The certificate's SHA-256 is in each release's notes;
 A hub can also offer the APK on its join page, to a phone opening an invitation without the app:
 see [The Android app](https://github.com/DGPRoman/pihome-hub#the-android-app) in the hub's README.
 
+**Updating.** A hub keeps the latest release, fetching each one as it comes out. When the hub
+has a newer version than the phone, the house screen says so, with an **Update** button: the
+app downloads the APK from the hub, checks it against the SHA-256 the hub gives, and hands it
+to Android, which asks before installing it (and, the first time, asks to allow this app to
+install apps). A debug build offers no updates, since it is signed with another key.
+
 ## Design notes
 
 **Two modules, split by what they need.** `:hub-client` is plain Kotlin with no Android in

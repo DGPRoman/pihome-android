@@ -5,6 +5,9 @@
     <!-- Android 17 and later: leave to reach devices on the network the phone is
          on, which is where a hub usually is. Asked for when it is needed. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- To update itself from the APK the hub keeps. Android still asks the person
+         to allow it, and asks again before every update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- No backup and no device-to-device transfer. What this app keeps is one hub
          address and one session, and the session is not something to carry to
@@ -86,6 +89,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/house_widget" />
         </receiver>
+
+        <!-- How an update is going, from Android's package installer. Not exported:
+             only the install session this app opened sends to it. -->
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -23,6 +23,8 @@ import io.github.dgproman.pihome.session.KeystoreTokenCipher
 import io.github.dgproman.pihome.session.SessionGate
 import io.github.dgproman.pihome.session.SessionStore
 import io.github.dgproman.pihome.session.sessionData
+import io.github.dgproman.pihome.update.AppInstaller
+import io.github.dgproman.pihome.update.PackageInstallerUpdates
 import io.github.dgproman.pihome.widget.GlanceWidgetHost
 import io.github.dgproman.pihome.widget.MemoryWidgetStore
 import io.github.dgproman.pihome.widget.StoredWidgetHouse
@@ -61,6 +63,12 @@ class AppGraph(
     widgetStore: WidgetStore = MemoryWidgetStore(),
     /** The home-screen widgets. None, in tests. */
     widgetHost: WidgetHost = NoWidgets,
+    /** Installs a newer app from the hub. Nowhere, in tests. */
+    val installer: AppInstaller = AppInstaller { _, _ -> },
+    /** This app's versionCode, to compare with the one the hub offers. */
+    val installedVersion: Long = 1,
+    /** Whether to offer updates at all: not in a debug build, which no release installs over. */
+    val offersUpdates: Boolean = false,
 ) {
     val gate = SessionGate(sessions, scope, hubs)
 
@@ -109,6 +117,10 @@ class AppGraph(
                 shortcutShelf = AndroidShortcutShelf(context.applicationContext),
                 widgetStore = StoredWidgetHouse(context.widgetData),
                 widgetHost = GlanceWidgetHost(context.applicationContext),
+                installer = PackageInstallerUpdates(context.applicationContext),
+                installedVersion = BuildConfig.VERSION_CODE.toLong(),
+                // A debug build is signed with another key, so Android would refuse a release over it.
+                offersUpdates = !BuildConfig.DEBUG,
             )
 
         private object NoWidgets : WidgetHost {
