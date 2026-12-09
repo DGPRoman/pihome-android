@@ -110,6 +110,26 @@ interface Hub {
 
     suspend fun devices(): List<Device>
 
+    /**
+     * The app this hub offers for download, or null when it offers none.
+     *
+     * Asked without the session, as the hub serves it to phones that have none.
+     */
+    suspend fun offeredApp(): OfferedApp? = null
+
+    /**
+     * Download the app [app] describes into [into], checked against its SHA-256.
+     *
+     * [HubErrorKind.UNREADABLE] when what arrived is not that file, which is also
+     * what a hub that replaced the file during the download looks like: ask
+     * [offeredApp] again and retry. Whatever was written to [into] by then is the
+     * caller's to throw away.
+     */
+    suspend fun downloadApp(
+        app: OfferedApp,
+        into: java.io.OutputStream,
+    ): Unit = throw HubException(HubErrorKind.NOT_FOUND, "this hub offers no app")
+
     suspend fun rules(): List<AutomationRule>
 
     /** Every account. Admins only, by session only. */

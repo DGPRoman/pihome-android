@@ -70,6 +70,12 @@
 
     <!-- The house -->
     <string name="house_title">Будинок</string>
+    <string name="update_available">Доступна версія %1$s</string>
+    <string name="update_available_unnamed">Доступна новіша версія</string>
+    <string name="update_install">Оновити</string>
+    <string name="update_downloading">Завантаження…</string>
+    <string name="update_failed">Не вдалося завантажити оновлення. Спробуйте ще раз.</string>
+    <string name="update_not_installed">Оновлення не встановлено</string>
     <string name="showing_last">Показано те, що хаб повідомив востаннє.</string>
 
     <!-- The house: relays -->

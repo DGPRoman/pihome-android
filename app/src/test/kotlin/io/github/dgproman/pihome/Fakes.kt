@@ -13,6 +13,7 @@ import io.github.dgproman.pihome.hub.HubException
 import io.github.dgproman.pihome.hub.Invitation
 import io.github.dgproman.pihome.hub.InvitationToken
 import io.github.dgproman.pihome.hub.ManagedRole
+import io.github.dgproman.pihome.hub.OfferedApp
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.hub.Sensor
 import io.github.dgproman.pihome.hub.Session
@@ -60,6 +61,10 @@ class FakeHubs : Hubs {
     /** No stream, as from a hub too old to have one, unless a test gives one. */
     var events: () -> Flow<HouseEvent> = { flow { throw failure(HubErrorKind.NOT_FOUND) } }
     var devices: suspend () -> List<Device> = { emptyList() }
+
+    /** No app offered, unless a test offers one. */
+    var offeredApp: suspend () -> OfferedApp? = { null }
+    var downloadApp: suspend (OfferedApp, java.io.OutputStream) -> Unit = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
     var rules: suspend () -> List<AutomationRule> = { emptyList() }
     var accounts: suspend () -> List<Account> = { emptyList() }
     var createAccount: suspend (String, ManagedRole) -> Account = { _, _ -> throw failure(HubErrorKind.CONFLICT) }
@@ -135,6 +140,19 @@ class FakeHubs : Hubs {
             override suspend fun sensors(): List<Sensor> {
                 calls += "sensors"
                 return this@FakeHubs.sensors()
+            }
+
+            override suspend fun offeredApp(): OfferedApp? {
+                calls += "offered app"
+                return this@FakeHubs.offeredApp()
+            }
+
+            override suspend fun downloadApp(
+                app: OfferedApp,
+                into: java.io.OutputStream,
+            ) {
+                calls += "download app"
+                this@FakeHubs.downloadApp(app, into)
             }
 
             override fun events(): Flow<HouseEvent> {

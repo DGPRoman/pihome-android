@@ -33,7 +33,10 @@ import io.github.dgproman.pihome.ui.house.HouseSection
 import io.github.dgproman.pihome.ui.house.RelayList
 import io.github.dgproman.pihome.ui.house.RuleItem
 import io.github.dgproman.pihome.ui.house.SensorItem
+import io.github.dgproman.pihome.ui.house.UpdateBanner
 import io.github.dgproman.pihome.ui.theme.PihomeTheme
+import io.github.dgproman.pihome.update.UpdateState
+import io.github.dgproman.pihome.update.UpdateViewModel
 import java.time.Instant
 import java.time.ZoneId
 
@@ -49,12 +52,20 @@ fun HouseScreen(
     onAccount: () -> Unit,
     /** Open the people who use the hub, for an admin; null for anybody else, who is shown nothing of it. */
     onPeople: (() -> Unit)? = null,
+    /** A newer app from the hub. Null where updates are not offered. */
+    updates: UpdateViewModel? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.poll() }
     }
+    if (updates != null) {
+        LaunchedEffect(updates, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { updates.check() }
+        }
+    }
     val house by model.state.collectAsStateWithLifecycle()
+    val update = updates?.state?.collectAsStateWithLifecycle()?.value ?: UpdateState.None
     HouseContent(
         house = house,
         mayChange = mayChange,
@@ -66,6 +77,8 @@ fun HouseScreen(
         onPull = model::pull,
         onAccount = onAccount,
         onPeople = onPeople,
+        update = update,
+        onUpdate = { updates?.install() },
     )
 }
 
@@ -82,6 +95,8 @@ fun HouseContent(
     onPull: () -> Unit,
     onAccount: () -> Unit,
     onPeople: (() -> Unit)? = null,
+    update: UpdateState = UpdateState.None,
+    onUpdate: () -> Unit = {},
 ) {
     Screen(
         title = stringResource(R.string.house_title),
@@ -99,6 +114,8 @@ fun HouseContent(
         onRefresh = onPull,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(32.dp)) {
+            UpdateBanner(update, onUpdate)
+
             HouseSection(
                 title = stringResource(R.string.relays_title),
                 section = house.relays,

@@ -50,6 +50,7 @@ import io.github.dgproman.pihome.ui.screens.PeopleScreen
 import io.github.dgproman.pihome.ui.screens.SessionEndedScreen
 import io.github.dgproman.pihome.ui.screens.TileScreen
 import io.github.dgproman.pihome.ui.screens.WelcomeScreen
+import io.github.dgproman.pihome.update.UpdateViewModel
 import java.time.Instant
 
 /**
@@ -195,8 +196,18 @@ private fun SignedIn(
                         },
                     )
                 }
+            val updates =
+                viewModel {
+                    UpdateViewModel(
+                        hub = graph.hubs.at(saved.address, saved.token),
+                        installedVersion = graph.installedVersion,
+                        offers = graph.offersUpdates,
+                        installer = graph.installer,
+                    )
+                }
             HouseScreen(
                 model = model,
+                updates = updates,
                 mayChange = saved.session.role.mayChangeTheHouse,
                 zone = graph.clock.zone,
                 onAccount = { backStack.add(Account) },

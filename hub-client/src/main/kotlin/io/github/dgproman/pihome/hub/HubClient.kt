@@ -133,6 +133,23 @@ class HubClient internal constructor(
                 }
             }
 
+    override suspend fun offeredApp(): OfferedApp? =
+        try {
+            guarded { transport.send(Method.GET, address.url(APP_DESCRIPTION), null, token = null).decode(OfferedApp.serializer()) }
+        } catch (e: HubException) {
+            if (e.kind == HubErrorKind.NOT_FOUND) null else throw e
+        }
+
+    override suspend fun downloadApp(
+        app: OfferedApp,
+        into: java.io.OutputStream,
+    ) {
+        val sha256 = guarded { transport.download(address.url(APP_FILE), into, limit = app.size) }
+        if (!sha256.equals(app.sha256, ignoreCase = true)) {
+            throw HubException(HubErrorKind.UNREADABLE, "the app downloaded is not the one the hub described")
+        }
+    }
+
     override suspend fun devices(): List<Device> = read(listOf("v1", "devices")) { it.decode(DeviceList.serializer()).devices }
 
     override suspend fun rules(): List<AutomationRule> =
@@ -227,6 +244,8 @@ class HubClient internal constructor(
 
     private companion object {
         val SESSION = listOf("v1", "session")
+        val APP_DESCRIPTION = listOf("app", "android.json")
+        val APP_FILE = listOf("app", "pihome.apk")
         val RELAYS = listOf("v1", "relays")
         val USERS = listOf("v1", "users")
         val EVENTS = listOf("v1", "events")

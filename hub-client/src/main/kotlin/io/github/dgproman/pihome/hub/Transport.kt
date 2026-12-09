@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Call
 import okhttp3.Callback
@@ -25,7 +26,9 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import okio.BufferedSink
 import java.io.IOException
+import java.io.OutputStream
 import java.net.Proxy
+import java.security.MessageDigest
 import java.time.Duration
 import kotlin.coroutines.resumeWithException
 
@@ -102,6 +105,87 @@ internal class Transport(
             .callTimeout(Duration.ZERO)
             .readTimeout(STREAM_SILENCE)
             .build()
+
+    /**
+     * The same rules, for a file: a few megabytes over a phone's connection take
+     * longer than any call to the API should, so the whole has a deadline of its
+     * own, and so does every silence within it.
+     */
+    private val downloads: OkHttpClient =
+        http
+            .newBuilder()
+            .callTimeout(DOWNLOAD_DEADLINE)
+            .readTimeout(DOWNLOAD_SILENCE)
+            .build()
+
+    /**
+     * Copy the body of a GET of [url] into [sink], and return its SHA-256 in hex.
+     *
+     * Asked without the session: nothing that needs one is downloaded. Fails with
+     * [HubException] as [send] does, and with [HubErrorKind.UNREADABLE] past
+     * [limit] bytes. Cancelling closes the connection.
+     */
+    suspend fun download(
+        url: HttpUrl,
+        sink: OutputStream,
+        limit: Long,
+    ): String =
+        withContext(Dispatchers.IO) {
+            val sent = Sent()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .tag(Sent::class.java, sent)
+                    .build()
+            val call = downloads.newCall(request)
+            val closer = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            try {
+                val response =
+                    try {
+                        call.execute()
+                    } catch (cause: IOException) {
+                        throw failure(Method.GET, url, cause, sent)
+                    }
+                response.use { copy(it, sink, limit) }
+            } finally {
+                closer.dispose()
+            }
+        }
+
+    private suspend fun copy(
+        response: Response,
+        sink: OutputStream,
+        limit: Long,
+    ): String {
+        val where = "GET ${response.request.url.encodedPath}"
+        if (response.code != 200) {
+            val kind = kindFor(response.code, isJson(response.body)) ?: HubErrorKind.NOT_THE_HUB
+            throw HubException(kind, "$where answered ${response.code}", response.code)
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(DOWNLOAD_BUFFER)
+        var total = 0L
+        response.body.byteStream().use { input ->
+            while (true) {
+                val read =
+                    try {
+                        input.read(buffer)
+                    } catch (cause: IOException) {
+                        currentCoroutineContext().job.let { job -> if (!job.isActive) throw CancellationException("closed") }
+                        throw HubException(HubErrorKind.OFFLINE, "$where: the download broke off", response.code, cause)
+                    }
+                if (read < 0) break
+                total += read
+                if (total > limit) {
+                    throw HubException(HubErrorKind.UNREADABLE, "$where sent more than the $limit bytes expected", response.code)
+                }
+                digest.update(buffer, 0, read)
+                sink.write(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * The lines of a `text/event-stream` reply, as they arrive, until it ends.
@@ -223,6 +307,10 @@ internal class Transport(
 
         /** Three of the hub's keep-alives missed. */
         val STREAM_SILENCE: Duration = Duration.ofSeconds(45)
+
+        val DOWNLOAD_DEADLINE: Duration = Duration.ofMinutes(5)
+        val DOWNLOAD_SILENCE: Duration = Duration.ofSeconds(20)
+        const val DOWNLOAD_BUFFER = 64 * 1024
 
         /**
          * More than the hub ever sends, by a long way. A reply that does not end is

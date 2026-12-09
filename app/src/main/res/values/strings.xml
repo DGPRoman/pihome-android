@@ -74,6 +74,12 @@
 
     <!-- The house -->
     <string name="house_title">House</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_available_unnamed">A newer version is available</string>
+    <string name="update_install">Update</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_failed">The update could not be downloaded. Try again.</string>
+    <string name="update_not_installed">The update was not installed</string>
     <string name="showing_last">Showing what the hub last reported.</string>
 
     <!-- The house: relays -->
