@@ -47,7 +47,16 @@ fun SensorItem(
             Note(stringResource(R.string.no_readings))
             return@Item
         }
-        Quantity(stringResource(R.string.motion), sensor.motion, sensor.staleAfterSeconds, asOf) { detected ->
+        // With no motion now, when there last was is what a person wants to know: the
+        // time of the report itself only says the sensor is alive.
+        val lastMotion = sensor.lastMotionAt
+        val motionNote =
+            if (lastMotion != null && (sensor.motion as? Reading.Value)?.value == false) {
+                stringResource(R.string.last_motion, ago(lastMotion, asOf))
+            } else {
+                null
+            }
+        Quantity(stringResource(R.string.motion), sensor.motion, sensor.staleAfterSeconds, asOf, motionNote) { detected ->
             stringResource(if (detected) R.string.motion_detected else R.string.motion_clear)
         }
         Quantity(stringResource(R.string.temperature), sensor.temperature, sensor.staleAfterSeconds, asOf) {
@@ -67,6 +76,8 @@ private fun <T> Quantity(
     reading: Reading<T>,
     staleAfterSeconds: Double?,
     asOf: Instant,
+    /** Said under the value in place of its age, when there is something better to say. */
+    note: String? = null,
     format: @Composable (T) -> String,
 ) {
     if (reading is Reading.Unsupported) return
@@ -93,7 +104,7 @@ private fun <T> Quantity(
                         }
                     }
                     val at = reading.at
-                    Note(if (at == null) stringResource(R.string.age_unknown) else ago(at, asOf))
+                    Note(note ?: if (at == null) stringResource(R.string.age_unknown) else ago(at, asOf))
                 }
             }
         }

@@ -1,5 +1,12 @@
 package io.github.dgproman.pihome.hub
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Call
@@ -83,6 +90,78 @@ internal class Transport(
             .build()
 
     /**
+     * The same rules, for a reply that does not end. No deadline on the whole call,
+     * since an event stream is meant to stay open, but one between bytes: the hub
+     * sends a keep-alive every 15 seconds, so a silence of [STREAM_SILENCE] is a
+     * connection that died without saying so, which a phone that changed networks
+     * produces all the time.
+     */
+    private val streaming: OkHttpClient =
+        http
+            .newBuilder()
+            .callTimeout(Duration.ZERO)
+            .readTimeout(STREAM_SILENCE)
+            .build()
+
+    /**
+     * The lines of a `text/event-stream` reply, as they arrive, until it ends.
+     *
+     * Fails with [HubException] as [send] does, and with
+     * [HubErrorKind.NOT_THE_HUB] when the reply is not an event stream.
+     * Cancelling the collector closes the connection.
+     */
+    fun lines(
+        url: HttpUrl,
+        token: SessionToken?,
+    ): Flow<String> =
+        flow {
+            val sent = Sent()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("Accept", "text/event-stream")
+                    .apply { token?.let { header("Cookie", "$SESSION_COOKIE=${it.value}") } }
+                    .tag(Sent::class.java, sent)
+                    .build()
+            val call = streaming.newCall(request)
+            // The reads below block, so cancellation reaches them by closing the call.
+            val closer = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            try {
+                val response =
+                    try {
+                        call.execute()
+                    } catch (cause: IOException) {
+                        throw failure(Method.GET, url, cause, sent)
+                    }
+                response.use {
+                    val where = "GET ${url.encodedPath}"
+                    val type = it.body.contentType()
+                    if (it.code != 200 || type?.type != "text" || type.subtype != "event-stream") {
+                        val kind = kindFor(it.code, isJson(it.body)) ?: HubErrorKind.NOT_THE_HUB
+                        throw HubException(kind, "$where answered ${it.code} ($type)", it.code)
+                    }
+                    val source = it.body.source()
+                    while (true) {
+                        val line =
+                            try {
+                                source.readUtf8Line()
+                            } catch (cause: IOException) {
+                                currentCoroutineContext().job.let { job -> if (!job.isActive) throw CancellationException("closed") }
+                                throw HubException(HubErrorKind.OFFLINE, "$where: the stream broke off", it.code, cause)
+                            } ?: break
+                        if (line.length > MAX_REPLY_BYTES) {
+                            throw HubException(HubErrorKind.UNREADABLE, "$where sent a line longer than $MAX_REPLY_BYTES", it.code)
+                        }
+                        emit(line)
+                    }
+                }
+            } finally {
+                closer.dispose()
+            }
+        }.flowOn(Dispatchers.IO)
+
+    /**
      * Send one request and return the reply, or raise [HubException].
      *
      * Sends the request once. A write is never repeated here, and a POST is
@@ -141,6 +220,9 @@ internal class Transport(
 
     private companion object {
         const val CSRF_HEADER = "X-Pihome-CSRF"
+
+        /** Three of the hub's keep-alives missed. */
+        val STREAM_SILENCE: Duration = Duration.ofSeconds(45)
 
         /**
          * More than the hub ever sends, by a long way. A reply that does not end is

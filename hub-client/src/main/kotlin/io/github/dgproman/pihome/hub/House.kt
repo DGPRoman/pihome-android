@@ -73,6 +73,12 @@ data class Sensor(
     val motion: Reading<Boolean>,
     val temperature: Reading<Double>,
     val humidity: Reading<Double>,
+    /**
+     * When motion was last seen, which [motion]'s own time is not: that moves on
+     * every report, "no motion" included. Null until the first motion since the hub
+     * started, and from a hub too old to send it.
+     */
+    val lastMotionAt: Instant? = null,
 )
 
 /** Read one sensor from the hub's JSON, keeping apart the ways a reading can be missing. */
@@ -88,6 +94,7 @@ internal fun sensorFrom(body: JsonObject): Sensor {
         // One time for both: the sensor that measures one sends the other with it.
         temperature = reading(body, "temperature", wire.temperature, wire.climateUpdatedAt),
         humidity = reading(body, "humidity", wire.humidity, wire.climateUpdatedAt),
+        lastMotionAt = wire.lastMotionAt,
     )
 }
 
@@ -113,6 +120,7 @@ private class SensorWire(
     @SerialName("last_seen") val lastSeen: Instant? = null,
     val motion: Boolean? = null,
     @SerialName("motion_updated_at") val motionUpdatedAt: Instant? = null,
+    @SerialName("last_motion_at") val lastMotionAt: Instant? = null,
     val temperature: Double? = null,
     val humidity: Double? = null,
     @SerialName("climate_updated_at") val climateUpdatedAt: Instant? = null,

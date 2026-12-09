@@ -111,6 +111,7 @@
     <string name="motion">Рух</string>
     <string name="motion_detected">Є</string>
     <string name="motion_clear">Немає</string>
+    <string name="last_motion">Останній рух %1$s</string>
     <string name="temperature">Температура</string>
     <string name="humidity">Вологість</string>
     <string name="temperature_value">%1$s °C</string>

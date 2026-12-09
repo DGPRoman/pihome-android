@@ -3,10 +3,12 @@ package io.github.dgproman.pihome.house
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.dgproman.pihome.hub.HouseEvent
 import io.github.dgproman.pihome.hub.Hub
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.HubException
 import io.github.dgproman.pihome.hub.Relay
+import io.github.dgproman.pihome.hub.Sensor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -19,9 +21,17 @@ import java.time.Clock
 import java.time.Duration
 
 /**
- * The house as the hub reports it, read every [POLL_EVERY] while the screen is
- * in view, and the relays switched from it, and their automation turned off
- * and on.
+ * The house as the hub reports it while the screen is in view, and the relays
+ * switched from it, and their automation turned off and on.
+ *
+ * **News arrives live where the hub can send it.** While the screen is in view
+ * the hub's event stream is followed, and relays and sensors change on the
+ * screen as they change in the house. Everything is still read every
+ * [LIVE_POLL_EVERY] as a safety net, and for what the stream does not carry.
+ * When the stream breaks it is opened again, and since it opens with the whole
+ * house, the screen is current the moment it is back; a phone unlocked after an
+ * hour is current within a second. Until then, and with a hub that has no
+ * stream, everything is read every [POLL_EVERY] instead.
  *
  * Everything runs on the main thread, so the bookkeeping below needs no locks:
  * only one thing changes it at a time.
@@ -70,13 +80,115 @@ class HouseViewModel(
     /** Presses under way: a switch, an automation, or all off. */
     private var pressesUnderWay = 0
 
-    /** Read everything, then again every [POLL_EVERY], until cancelled: for as long as the screen is in view. */
+    /** The event stream is open and has spoken, so what it carries is current. */
+    private var live = false
+
+    /**
+     * Keep the house current until cancelled: for as long as the screen is in view.
+     *
+     * The stream is opened only once the first read has answered, so that a
+     * session that has ended costs one refusal, as for any other read.
+     */
     suspend fun poll() {
-        while (!stopped) {
-            refresh().join()
-            delay(POLL_EVERY.toMillis())
+        refresh().join()
+        if (stopped) return
+        coroutineScope {
+            launch { follow() }
+            launch { keepAgesTrue() }
+            while (!stopped) {
+                // Asked again each second, so the stream opening or breaking in the
+                // meantime moves the next read at once rather than after it.
+                var waited = Duration.ZERO
+                while (waited < if (live) LIVE_POLL_EVERY else POLL_EVERY) {
+                    delay(POLL_STEP.toMillis())
+                    waited += POLL_STEP
+                }
+                refresh().join()
+            }
         }
     }
+
+    /** Follow the hub's event stream, opening it again whenever it ends, until stopped. */
+    private suspend fun follow() {
+        var pause = RECONNECT_FIRST
+        while (!stopped) {
+            try {
+                hub.events().collect { event ->
+                    live = true
+                    pause = RECONNECT_FIRST
+                    apply(event)
+                }
+            } catch (e: HubException) {
+                live = false
+                if (e.kind == HubErrorKind.NOT_FOUND) {
+                    Log.i(TAG, "the hub has no event stream; reading it every $POLL_EVERY instead")
+                    return
+                }
+                Log.i(TAG, "the event stream broke: ${e.kind}", e)
+                failed(e.kind)
+            }
+            live = false
+            if (stopped) return
+            delay(pause.toMillis())
+            pause = minOf(pause.multipliedBy(2), RECONNECT_MAX)
+        }
+    }
+
+    /**
+     * While the stream is live, what it carries is as of now, not as of when it
+     * last spoke: it would have said if anything had changed. So the time ages
+     * are measured from moves with the clock, and "motion 3 minutes ago" goes on
+     * to say 4 when a minute passes with nothing new.
+     */
+    private suspend fun keepAgesTrue() {
+        while (!stopped) {
+            delay(AGE_TICK.toMillis())
+            if (!live) continue
+            val now = clock.instant()
+            house.update { current ->
+                current.copy(
+                    relays = if (current.relays.data != null) current.relays.copy(asOf = now) else current.relays,
+                    sensors = if (current.sensors.data != null) current.sensors.copy(asOf = now) else current.sensors,
+                )
+            }
+        }
+    }
+
+    private fun apply(event: HouseEvent) {
+        val now = clock.instant()
+        when (event) {
+            is HouseEvent.Relays -> {
+                // A press under way ends with a read of its own, and the event may
+                // predate it.
+                if (pressesUnderWay > 0) return
+                onRelays(event.relays)
+                house.update { current ->
+                    current.copy(relays = Section(fromHub(event.relays, current.relays.data.orEmpty()), now))
+                }
+            }
+
+            is HouseEvent.Sensors -> {
+                house.update { it.copy(sensors = Section(event.sensors, now)) }
+            }
+
+            is HouseEvent.SensorChanged -> {
+                house.update { current ->
+                    val list = current.sensors.data.orEmpty()
+                    current.copy(sensors = Section(replaced(list, event.sensor), now))
+                }
+            }
+        }
+    }
+
+    private fun replaced(
+        sensors: List<Sensor>,
+        sensor: Sensor,
+    ): List<Sensor> =
+        if (sensors.any { it.id == sensor.id }) {
+            sensors.map { if (it.id == sensor.id) sensor else it }
+        } else {
+            sensors + sensor
+        }
 
     /**
      * Read everything once. Asked again while a read is under way, it is that one,
@@ -353,8 +465,20 @@ class HouseViewModel(
     }
 
     companion object {
-        /** As often as the web client asks. The hub pushes nothing, so this is how news arrives. */
+        /** As often as the web client asks: how news arrives while the stream is not open. */
         val POLL_EVERY: Duration = Duration.ofSeconds(10)
+
+        /** While the stream is open, a safety net, and the news for what it does not carry. */
+        val LIVE_POLL_EVERY: Duration = Duration.ofSeconds(60)
+
+        private val POLL_STEP: Duration = Duration.ofSeconds(1)
+
+        /** How soon a broken stream is opened again, doubling to [RECONNECT_MAX]. */
+        val RECONNECT_FIRST: Duration = Duration.ofSeconds(1)
+        val RECONNECT_MAX: Duration = Duration.ofSeconds(30)
+
+        /** How often ages on screen move on while the stream is live. */
+        val AGE_TICK: Duration = Duration.ofSeconds(5)
 
         private const val TAG = "House"
     }
