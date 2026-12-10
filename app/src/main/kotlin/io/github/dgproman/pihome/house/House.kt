@@ -58,6 +58,9 @@ enum class Control {
 
     /** Whether the hub's automation may switch it. */
     AUTOMATION,
+
+    /** The longest it may stay on. */
+    LIMIT,
 }
 
 /** "All off", and what became of its last press. */

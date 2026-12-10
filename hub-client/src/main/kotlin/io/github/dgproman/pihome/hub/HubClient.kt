@@ -115,6 +115,27 @@ class HubClient internal constructor(
             it.decode(Relay.serializer())
         }
 
+    override suspend fun turnOnFor(
+        id: String,
+        seconds: Int,
+    ): Relay =
+        write(
+            Method.PUT,
+            RELAYS + id,
+            buildJsonObject {
+                put("on", true)
+                put("for_seconds", seconds)
+            },
+        ) { it.decode(Relay.serializer()) }
+
+    override suspend fun setLimit(
+        id: String,
+        seconds: Int?,
+    ): Relay =
+        write(Method.PUT, RELAYS + id + LIMIT, buildJsonObject { put("max_on_seconds", seconds) }) {
+            it.decode(Relay.serializer())
+        }
+
     override suspend fun sensors(): List<Sensor> =
         read(listOf("v1", "sensors")) { reply ->
             reply.parse { text -> HubJson.decodeFromString(SensorList.serializer(), text).sensors.map(::sensorFrom) }
@@ -251,6 +272,7 @@ class HubClient internal constructor(
         val EVENTS = listOf("v1", "events")
         const val INVITATION = "invitation"
         const val AUTOMATIC = "automatic"
+        const val LIMIT = "limit"
         val RETRY_DELAYS = listOf(1.seconds, 2.seconds)
     }
 }

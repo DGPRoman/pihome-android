@@ -509,6 +509,42 @@ class HouseViewModelTest {
         }
 
     @Test
+    fun `a timer switches the relay on at once, and the hub's answer says when it ends`() =
+        runTest {
+            val ends = clock.now.plusSeconds(600)
+            hubs.turnOnFor = { id, _ ->
+                onHub = onHub.map { if (it.id == id) it.copy(on = true, timerEndsAt = ends) else it }
+                onHub.first { it.id == id }
+            }
+            val model = model()
+            model.refresh()
+            advanceUntilIdle()
+            hubs.calls.clear()
+
+            model.turnOnFor("gate", 600)
+            runCurrent()
+            assertEquals(true, model.relay("gate")?.relay?.on)
+            advanceUntilIdle()
+
+            assertEquals(RelayRow(gate.copy(on = true, timerEndsAt = ends)), model.relay("gate"))
+            assertEquals(listOf("for gate 600", "relays"), hubs.calls)
+        }
+
+    @Test
+    fun `a refused limit is put back, and says why`() =
+        runTest {
+            hubs.setLimit = { _, _ -> throw failure(HubErrorKind.SERVER) }
+            val model = model()
+            model.refresh()
+            advanceUntilIdle()
+
+            model.setLimit("gate", 3600)
+            advanceUntilIdle()
+
+            assertEquals(RelayRow(gate, failure = HubErrorKind.SERVER, pressed = Control.LIMIT), model.relay("gate"))
+        }
+
+    @Test
     fun `turning automation back on switches nothing`() =
         runTest {
             // Switched on by hand while automation was off.

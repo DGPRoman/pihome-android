@@ -95,6 +95,18 @@ interface Hub {
         automatic: Boolean,
     ): Relay
 
+    /** Switch one relay on, and off again after [seconds]. A later write calls the timer off. */
+    suspend fun turnOnFor(
+        id: String,
+        seconds: Int,
+    ): Relay = throw HubException(HubErrorKind.NOT_FOUND, "no relay timers on this hub")
+
+    /** Set the longest one relay may stay on, in seconds, or clear it with null. */
+    suspend fun setLimit(
+        id: String,
+        seconds: Int?,
+    ): Relay = throw HubException(HubErrorKind.NOT_FOUND, "no relay limits on this hub")
+
     suspend fun sensors(): List<Sensor>
 
     /**

@@ -5,6 +5,7 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -14,14 +15,19 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import io.github.dgproman.pihome.FakeHubs
 import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.TestClock
@@ -113,6 +119,9 @@ class HouseTest(
     /** Every automation press the screen passed on, as `id automatic`. */
     private val automationPresses = mutableListOf<String>()
 
+    /** Every timer and limit press the screen passed on. */
+    private val settingPresses = mutableListOf<String>()
+
     private fun show(
         house: House,
         mayChange: Boolean = true,
@@ -125,6 +134,8 @@ class HouseTest(
                     zone = ZoneOffset.UTC,
                     onSet = { _, _ -> },
                     onAutomatic = { id, automatic -> automationPresses += "$id $automatic" },
+                    onTurnOnFor = { id, seconds -> settingPresses += "$id for $seconds" },
+                    onLimit = { id, seconds -> settingPresses += "$id limit $seconds" },
                     onAllOff = {},
                     onRetry = {},
                     onPull = {},
@@ -240,55 +251,82 @@ class HouseTest(
         seen("12:15", substring = true)
     }
 
-    /** The automation chip of the relay at [index], in the order shown. */
-    private fun chip(index: Int = 0) = compose.onAllNodes(hasText(text(R.string.automation_chip)) and hasClickAction())[index]
+    /** The card of the relay with this label. */
+    private fun card(label: String) = compose.onNode(hasText(label, substring = true) and hasClickAction() and !hasAnyAncestor(isDialog()))
 
-    private fun automationState(automatic: Boolean) =
-        SemanticsMatcher.expectValue(
-            SemanticsProperties.StateDescription,
-            text(if (automatic) R.string.automation_on else R.string.automation_off),
-        )
+    private fun automationRow() = compose.onNode(isToggleable() and hasText(text(R.string.automation_title)))
+
+    private fun openSettings(label: String) {
+        card(label).performScrollTo().performSemanticsAction(SemanticsActions.OnLongClick)
+    }
 
     @Test
-    fun `a relay says automation is on, and turning it off asks first, saying the light goes off too`() {
+    fun `holding a relay opens its settings, and turning automation off there asks first`() {
         show(relays(porch.copy(automatic = true)))
 
-        chip(0).performScrollTo().assert(automationState(true))
-        chip(0).performClick()
+        openSettings(porch.label)
+        compose.onNodeWithText(text(R.string.timer_title)).assertIsDisplayed()
+        automationRow().performScrollTo().assertIsOn().performClick()
         compose.onNodeWithText(text(R.string.automation_off_title, porch.label)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.automation_off_body)).assertIsDisplayed()
         dialogButton(text(R.string.automation_keep)).performClick()
         assertEquals(emptyList<String>(), automationPresses)
 
-        chip(0).performClick()
+        automationRow().performScrollTo().performClick()
         dialogButton(text(R.string.automation_turn_off)).performClick()
         assertEquals(listOf("porch false"), automationPresses)
     }
 
     @Test
-    fun `a relay automation leaves alone says so on its chip, and turns back on without asking`() {
+    fun `a relay automation leaves alone says so on its card, and turns back on without asking`() {
         show(relays(gate.copy(automatic = false)))
 
-        chip(0).performScrollTo().assert(automationState(false))
-        chip(0).performClick()
+        seen(text(R.string.relay_status_manual, text(R.string.relay_off)))
+        openSettings(gate.label)
+        automationRow().performScrollTo().assertIsOff().performClick()
 
-        compose.onAllNodes(isDialog()).assertCountEquals(0)
         assertEquals(listOf("gate true"), automationPresses)
     }
 
     @Test
-    fun `a hub that does not say whether a relay is automatic shows nothing of it`() {
+    fun `a hub that does not say whether a relay is automatic offers no automation switch`() {
         show(relays(porch, gate))
 
-        compose.onAllNodes(hasText(text(R.string.automation_chip))).assertCountEquals(0)
+        openSettings(porch.label)
+
+        compose.onAllNodes(hasText(text(R.string.automation_note))).assertCountEquals(0)
     }
 
     @Test
-    fun `a viewer sees whether automation is on, and cannot change it`() {
-        show(relays(porch.copy(automatic = true), gate.copy(automatic = false)), mayChange = false)
+    fun `a viewer cannot open a relay's settings`() {
+        show(relays(porch.copy(automatic = true)), mayChange = false)
 
-        chip(0).performScrollTo().assert(automationState(true)).assertIsNotEnabled()
-        chip(1).performScrollTo().assert(automationState(false)).assertIsNotEnabled()
+        card(porch.label).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a timer and a limit are pressed in the settings`() {
+        show(relays(porch.copy(automatic = true)))
+
+        openSettings(porch.label)
+        compose.onNode(hasText(plural(R.plurals.span_minutes, 10)) and hasClickAction()).performClick()
+        compose.onNode(hasText(plural(R.plurals.span_hours, 2)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText(text(R.string.limit_none)) and hasClickAction()).performScrollTo().assertIsSelected()
+
+        assertEquals(listOf("porch for 600", "porch limit 7200"), settingPresses)
+    }
+
+    @Test
+    fun `a relay on says when the soonest of its timer and limit switches it off`() {
+        val on =
+            gate.copy(
+                on = true,
+                timerEndsAt = Instant.parse("2026-10-05T13:00:00Z"),
+                limitEndsAt = Instant.parse("2026-10-05T12:45:00Z"),
+            )
+        show(relays(on))
+
+        seen("12:45", substring = true)
+        compose.onAllNodes(hasText("1:00", substring = true)).assertCountEquals(0)
     }
 
     @Test
