@@ -116,6 +116,49 @@ class HouseCallsTest {
         }
 
     @Test
+    fun `a relay is switched on for a while`() =
+        runTest {
+            hub.answer(
+                200,
+                """{"id":"porch-light","label":"Porch light","on":true,"automatic":true,
+                   "timer_ends_at":"2026-12-10T20:10:00Z","max_on_seconds":7200,
+                   "limit_ends_at":"2026-12-10T22:00:00Z"}""",
+            )
+
+            assertEquals(
+                Relay(
+                    "porch-light",
+                    "Porch light",
+                    on = true,
+                    automatic = true,
+                    timerEndsAt = Instant.parse("2026-12-10T20:10:00Z"),
+                    maxOnSeconds = 7200,
+                    limitEndsAt = Instant.parse("2026-12-10T22:00:00Z"),
+                ),
+                hub.client().turnOnFor("porch-light", 600),
+            )
+            val request = hub.takeRequest()
+            assertEquals("PUT", request.method)
+            assertEquals("/v1/relays/porch-light", request.target)
+            assertEquals(Json.parseToJsonElement("""{"on":true,"for_seconds":600}"""), Json.parseToJsonElement(request.text))
+        }
+
+    @Test
+    fun `a relay's limit is set and cleared`() =
+        runTest {
+            hub.answer(200, """{"id":"porch-light","label":"Porch light","on":false,"max_on_seconds":3600}""")
+            hub.answer(200, """{"id":"porch-light","label":"Porch light","on":false,"max_on_seconds":null}""")
+
+            assertEquals(3600, hub.client().setLimit("porch-light", 3600).maxOnSeconds)
+            assertEquals(null, hub.client().setLimit("porch-light", null).maxOnSeconds)
+
+            val set = hub.takeRequest()
+            assertEquals("/v1/relays/porch-light/limit", set.target)
+            assertEquals(Json.parseToJsonElement("""{"max_on_seconds":3600}"""), Json.parseToJsonElement(set.text))
+            assertEquals(Json.parseToJsonElement("""{"max_on_seconds":null}"""), Json.parseToJsonElement(hub.takeRequest().text))
+        }
+
+    @Test
     fun `a hub without the route says not found, and is asked once`() =
         runTest {
             hub.answer(404, """{"detail":"Not Found"}""")

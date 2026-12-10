@@ -28,6 +28,12 @@ data class Relay(
      * which has no such switch to offer.
      */
     val automatic: Boolean? = null,
+    /** When a timer a person set will switch this relay off, or null. */
+    @SerialName("timer_ends_at") val timerEndsAt: Instant? = null,
+    /** The longest this relay may stay on, in seconds, or null for no limit. */
+    @SerialName("max_on_seconds") val maxOnSeconds: Int? = null,
+    /** When [maxOnSeconds] will switch this relay off, or null if it will not. */
+    @SerialName("limit_ends_at") val limitEndsAt: Instant? = null,
 )
 
 /**
