@@ -324,6 +324,62 @@ class HouseViewModel(
         }
     }
 
+    /** Switch one relay on, and off again after [seconds]. A press like [setRelay]. */
+    fun turnOnFor(
+        id: String,
+        seconds: Int,
+    ) = press(id, Control.SWITCH, { it.copy(on = true) }) { hub.turnOnFor(id, seconds) }
+
+    /** Set or clear the longest one relay may stay on, in seconds. */
+    fun setLimit(
+        id: String,
+        seconds: Int?,
+    ) = press(id, Control.LIMIT, { it.copy(maxOnSeconds = seconds) }) { hub.setLimit(id, seconds) }
+
+    /**
+     * One press on one relay: shown at once as [expect] says, put back on a
+     * refusal, left in doubt when the answer is lost, and read back.
+     */
+    private fun press(
+        id: String,
+        control: Control,
+        expect: (Relay) -> Relay,
+        call: suspend () -> Relay,
+    ) {
+        val row =
+            house.value.relays.data
+                ?.find { it.relay.id == id } ?: return
+        if (stopped || row.pending) return
+
+        begin()
+        val before = row.relay
+        val expected = expect(before)
+        updateRelays { rows -> rows.map { if (it.relay.id == id) RelayRow(expected, pending = true, pressed = control) else it } }
+
+        viewModelScope.launch {
+            try {
+                val reply = call()
+                updateRelays { rows -> rows.map { if (it.relay.id == id) RelayRow(reply) else it } }
+            } catch (e: HubException) {
+                Log.i(TAG, "a relay press failed: ${e.kind}", e)
+                updateRelays { rows ->
+                    rows.map {
+                        when {
+                            it.relay.id != id -> it
+                            e.kind.mayHaveHappened -> it.copy(pending = false, failure = e.kind, unconfirmed = true)
+                            it.relay == expected -> it.copy(relay = before, pending = false, failure = e.kind)
+                            else -> it.copy(pending = false, failure = e.kind)
+                        }
+                    }
+                }
+                failed(e.kind)
+            } finally {
+                pressesUnderWay--
+            }
+            readRelays()
+        }
+    }
+
     /**
      * Switch every relay off: the control for leaving the house. There is no
      * "all on", because no moment calls for closing every circuit at once.

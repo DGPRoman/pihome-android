@@ -56,6 +56,8 @@ class FakeHubs : Hubs {
     var setRelay: suspend (String, Boolean) -> Relay = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
     var setAllRelays: suspend (Boolean) -> List<Relay> = { emptyList() }
     var setAutomatic: suspend (String, Boolean) -> Relay = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
+    var turnOnFor: suspend (String, Int) -> Relay = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
+    var setLimit: suspend (String, Int?) -> Relay = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
     var sensors: suspend () -> List<Sensor> = { emptyList() }
 
     /** No stream, as from a hub too old to have one, unless a test gives one. */
@@ -135,6 +137,22 @@ class FakeHubs : Hubs {
             ): Relay {
                 calls += "automatic $id $automatic"
                 return this@FakeHubs.setAutomatic(id, automatic)
+            }
+
+            override suspend fun turnOnFor(
+                id: String,
+                seconds: Int,
+            ): Relay {
+                calls += "for $id $seconds"
+                return this@FakeHubs.turnOnFor(id, seconds)
+            }
+
+            override suspend fun setLimit(
+                id: String,
+                seconds: Int?,
+            ): Relay {
+                calls += "limit $id $seconds"
+                return this@FakeHubs.setLimit(id, seconds)
             }
 
             override suspend fun sensors(): List<Sensor> {

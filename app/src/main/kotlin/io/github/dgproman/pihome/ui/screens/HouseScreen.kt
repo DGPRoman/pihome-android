@@ -72,6 +72,8 @@ fun HouseScreen(
         zone = zone,
         onSet = model::setRelay,
         onAutomatic = model::setAutomatic,
+        onTurnOnFor = model::turnOnFor,
+        onLimit = model::setLimit,
         onAllOff = model::allOff,
         onRetry = { model.refresh() },
         onPull = model::pull,
@@ -90,6 +92,8 @@ fun HouseContent(
     zone: ZoneId,
     onSet: (String, Boolean) -> Unit,
     onAutomatic: (String, Boolean) -> Unit,
+    onTurnOnFor: (String, Int) -> Unit = { _, _ -> },
+    onLimit: (String, Int?) -> Unit = { _, _ -> },
     onAllOff: () -> Unit,
     onRetry: () -> Unit,
     onPull: () -> Unit,
@@ -124,7 +128,23 @@ fun HouseContent(
                 isEmpty = { it.isEmpty() },
                 onRetry = onRetry,
                 action = { AllOffButton(house.relays.data, house.allOff, mayChange, onAllOff) },
-            ) { rows -> RelayList(rows, house.allOff, mayChange, zone, onSet, onAutomatic) }
+            ) { rows ->
+                RelayList(
+                    rows = rows,
+                    allOff = house.allOff,
+                    mayChange = mayChange,
+                    zone = zone,
+                    onSet = onSet,
+                    onAutomatic = onAutomatic,
+                    onTurnOnFor = onTurnOnFor,
+                    onLimit = onLimit,
+                    rules = house.rules.data.orEmpty(),
+                    sensorNames =
+                        house.sensors.data
+                            .orEmpty()
+                            .associate { it.id to it.label },
+                )
+            }
 
             HouseSection(
                 title = stringResource(R.string.sensors_title),
