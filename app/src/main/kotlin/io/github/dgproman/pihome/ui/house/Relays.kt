@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,8 +76,6 @@ fun RelayList(
     rules: List<AutomationRule> = emptyList(),
     sensorNames: Map<String, String> = emptyMap(),
 ) {
-    // The relay whose automation is about to be turned off, while that is being asked.
-    var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     // The relay whose settings are open.
     var settings by rememberSaveable { mutableStateOf<String?>(null) }
     // Shown rather than hidden: a switch that is missing says the house cannot be
@@ -101,42 +97,18 @@ fun RelayList(
         }
     }
 
-    settings?.let { id ->
-        val row = rows.find { it.relay.id == id }
-        if (row == null) {
-            settings = null
-            return@let
-        }
-        RelaySettings(
-            row = row,
-            zone = zone,
-            rules = rules.filter { it.action.relay == id },
-            relayNames = rows.associate { it.relay.id to it.relay.label },
-            sensorNames = sensorNames,
-            onTurnOnFor = { seconds -> onTurnOnFor(id, seconds) },
-            onLimit = { seconds -> onLimit(id, seconds) },
-            // Back on at once: it switches nothing. Off is asked first, because the light goes off with it.
-            onAutomatic = { automatic -> if (automatic) onAutomatic(id, true) else confirming = id },
-            onDismiss = { settings = null },
-        )
-    }
-
-    confirming?.let { id ->
-        val label = rows.find { it.relay.id == id }?.relay?.label ?: id
-        // A dialog, so that the light going off as well is said before anything is sent.
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text(stringResource(R.string.automation_off_title, label)) },
-            text = { Text(stringResource(R.string.automation_off_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = null
-                    onAutomatic(id, false)
-                }) { Text(stringResource(R.string.automation_turn_off)) }
-            },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.automation_keep)) } },
-        )
-    }
+    RelaySettingsHost(
+        rows = rows,
+        zone = zone,
+        rules = rules,
+        relayNames = rows.associate { it.relay.id to it.relay.label },
+        sensorNames = sensorNames,
+        openId = settings,
+        onClose = { settings = null },
+        onTurnOnFor = onTurnOnFor,
+        onLimit = onLimit,
+        onAutomatic = onAutomatic,
+    )
 }
 
 /** When something will switch this relay off, if it is on: the soonest of a timer, a limit and a rule. */
@@ -240,7 +212,7 @@ internal fun problemOf(row: RelayRow): Int? {
 
 /** The light's state at a glance: a bulb, filled in while on. */
 @Composable
-private fun Bulb(on: Boolean) {
+internal fun Bulb(on: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = CircleShape,
