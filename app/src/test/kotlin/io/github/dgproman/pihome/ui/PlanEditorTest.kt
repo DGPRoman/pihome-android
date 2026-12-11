@@ -26,19 +26,26 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import io.github.dgproman.pihome.FakeHubs
 import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.failure
 import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.PlanArea
+import io.github.dgproman.pihome.hub.PlanPlace
+import io.github.dgproman.pihome.hub.Reading
+import io.github.dgproman.pihome.hub.Relay
+import io.github.dgproman.pihome.hub.Sensor
 import io.github.dgproman.pihome.plan.Editor
+import io.github.dgproman.pihome.plan.PlaceKey
 import io.github.dgproman.pihome.plan.PlanEditorViewModel
 import io.github.dgproman.pihome.session.HOME
 import io.github.dgproman.pihome.ui.screens.PlanEditorScreen
 import io.github.dgproman.pihome.ui.theme.PihomeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -249,6 +256,112 @@ class PlanEditorTest(
         assertEquals(1, backs)
         assertEquals("Kitchen", onHub.areas[0].label)
         assertEquals(5L, onHub.revision)
+    }
+
+    private val porch = PlaceKey(PlanPlace.RELAY, "porch")
+
+    private fun showWithDevices() {
+        hubs.relays = { listOf(Relay("porch", "Porch", on = false)) }
+        hubs.sensors = { listOf(Sensor("yard", "Yard", false, 300.0, null, Reading.Never, Reading.Never, Reading.Never)) }
+        show()
+    }
+
+    private fun chip(label: String) = compose.onNode(hasText(label) and hasClickAction())
+
+    private fun marker(label: String) = compose.onNode(hasContentDescription(label))
+
+    /** Where the middle of cell [x], [y] of the plan is, in the root's pixels. */
+    private fun cellMiddle(
+        x: Int,
+        y: Int,
+    ): Offset {
+        val kitchen = kitchenNode().fetchSemanticsNode().boundsInRoot
+        val cell = kitchen.width / 6
+        return Offset(kitchen.left + (x + 0.5f) * cell, kitchen.top + (y + 0.5f) * cell)
+    }
+
+    @Test
+    fun `a relay tapped in the tray goes near the chosen area's middle, is chosen, and taken off goes back`() {
+        showWithDevices()
+        kitchenNode().performSemanticsAction(SemanticsActions.OnClick)
+        chip("Porch").performScrollTo().performClick()
+
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 2.5 / 16, 1.5 / 12), drawn.place(porch))
+        marker("Porch").assertIsSelected()
+        compose.onAllNodes(hasText("Porch") and hasClickAction()).assertCountEquals(0)
+
+        button(R.string.plan_unplace).performScrollTo().performClick()
+        assertNull(drawn.place(porch))
+        compose.onAllNodes(hasContentDescription("Porch")).assertCountEquals(0)
+        chip("Porch").assertExists()
+    }
+
+    @Test
+    fun `a relay held and dragged from the tray goes where it is let go`() {
+        showWithDevices()
+        val chip = chip("Porch").performScrollTo()
+        val from = chip.fetchSemanticsNode().boundsInRoot
+        val to = cellMiddle(1, 1) - from.topLeft
+
+        chip.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveTo((center + to) / 2f)
+            moveTo(to)
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 1.5 / 16, 1.5 / 12), drawn.place(porch))
+        marker("Porch").assertIsSelected()
+    }
+
+    @Test
+    fun `a relay held and let go without moving goes nowhere`() {
+        showWithDevices()
+        chip("Porch").performScrollTo().performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.waitForIdle()
+
+        assertTrue(drawn.places.isEmpty())
+        chip("Porch").assertExists()
+    }
+
+    @Test
+    fun `a relay on the plan is moved by buttons, a screen reader, or dragging, and dragged off it goes`() {
+        showWithDevices()
+        chip("Porch").performScrollTo().performClick()
+        // Near the middle of the plan: cell 7, 5.
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 7.5 / 16, 5.5 / 12), drawn.place(porch))
+
+        button(R.string.plan_move_right).performScrollTo().performClick()
+        button(R.string.plan_move_down).performScrollTo().performClick()
+        marker("Porch").customAction(R.string.plan_move_left)
+        marker("Porch").customAction(R.string.plan_move_left)
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 6.5 / 16, 6.5 / 12), drawn.place(porch))
+
+        val cell = kitchenNode().cell(6)
+        marker("Porch").performTouchInput {
+            down(Offset(centerX, 24.dp.toPx()))
+            moveBy(Offset(2 * cell, 0f))
+            up()
+        }
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 8.5 / 16, 6.5 / 12), drawn.place(porch))
+
+        marker("Porch").performTouchInput {
+            down(Offset(centerX, 24.dp.toPx()))
+            moveBy(Offset(-40 * cell, 0f))
+            up()
+        }
+        assertNull(drawn.place(porch))
+        chip("Porch").assertExists()
+
+        compose.onNodeWithContentDescription(text(R.string.plan_undo)).performClick()
+        marker("Porch").customAction(R.string.plan_unplace)
+        assertNull(drawn.place(porch))
     }
 
     private fun planStaysInItsSpace() {

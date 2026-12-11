@@ -26,8 +26,9 @@ enum class DraftProblem {
 
 /**
  * A plan being drawn over [base], the one the hub last gave. Every change is a
- * new draft, kept on the grid: an area never leaves it nor shrinks below a cell.
- * The places are kept as they came, as this draft does not move them.
+ * new draft, kept on the grid: an area never leaves it nor shrinks below a cell,
+ * and a place is put in the middle of a cell. Places of a kind this app does
+ * not know are kept as they came.
  */
 data class PlanDraft(
     val base: HousePlan,
@@ -96,6 +97,88 @@ data class PlanDraft(
 
     fun deleteArea(key: Int): PlanDraft = copy(areas = areas.filterNot { it.key == key })
 
+    /** [key] in the middle of the cell at [fx], [fy], fractions of the plan; moved there if already on it. */
+    fun place(
+        key: PlaceKey,
+        fx: Double,
+        fy: Double,
+    ): PlanDraft {
+        if (fx.isNaN() || fy.isNaN()) return this
+        return at(key, cellOf(fx, columns), cellOf(fy, rows))
+    }
+
+    /** [key] in the free cell nearest [fx], [fy], or in the nearest cell when none is free. */
+    fun placeNear(
+        key: PlaceKey,
+        fx: Double,
+        fy: Double,
+    ): PlanDraft {
+        if (fx.isNaN() || fy.isNaN()) return this
+        val (column, row) = nearestFree(fx, fy, except = key) ?: (cellOf(fx, columns) to cellOf(fy, rows))
+        return at(key, column, row)
+    }
+
+    /** [key] moved by whole cells, kept on the plan. */
+    fun nudgePlace(
+        key: PlaceKey,
+        dx: Int,
+        dy: Int,
+    ): PlanDraft {
+        val place = place(key) ?: return this
+        val column = (cellOf(place.x, columns) + dx).coerceIn(0, (columns - 1).coerceAtLeast(0))
+        val row = (cellOf(place.y, rows) + dy).coerceIn(0, (rows - 1).coerceAtLeast(0))
+        return at(key, column, row)
+    }
+
+    fun unplace(key: PlaceKey): PlanDraft = copy(places = places.filterNot { it.key == key })
+
+    fun place(key: PlaceKey): PlanPlace? = places.find { it.key == key }
+
+    /** The relays and sensors placed that are not among these. A place of any other kind is never missing. */
+    fun missing(
+        relayIds: Set<String>,
+        sensorIds: Set<String>,
+    ): List<PlanPlace> =
+        places.filter {
+            (it.kind == PlanPlace.RELAY && it.id !in relayIds) || (it.kind == PlanPlace.SENSOR && it.id !in sensorIds)
+        }
+
+    fun forgetMissing(
+        relayIds: Set<String>,
+        sensorIds: Set<String>,
+    ): PlanDraft = missing(relayIds, sensorIds).toSet().let { gone -> copy(places = places.filterNot { it in gone }) }
+
+    /**
+     * The cell, as column and row, with no place in it but [except] whose middle is
+     * nearest [fx], [fy]; the first in reading order of equals. Null when all are taken.
+     */
+    fun nearestFree(
+        fx: Double,
+        fy: Double,
+        except: PlaceKey? = null,
+    ): Pair<Int, Int>? {
+        if (fx.isNaN() || fy.isNaN() || columns <= 0 || rows <= 0) return null
+        val taken = places.filter { it.key != except }.map { cellOf(it.x, columns) to cellOf(it.y, rows) }.toSet()
+        val px = fx.coerceIn(0.0, 1.0) * columns
+        val py = fy.coerceIn(0.0, 1.0) * rows
+        return (0 until rows)
+            .asSequence()
+            .flatMap { y -> (0 until columns).asSequence().map { x -> x to y } }
+            .filter { it !in taken }
+            .minByOrNull { (x, y) -> (x + 0.5 - px).let { it * it } + (y + 0.5 - py).let { it * it } }
+    }
+
+    private fun at(
+        key: PlaceKey,
+        column: Int,
+        row: Int,
+    ): PlanDraft {
+        if (columns <= 0 || rows <= 0) return this
+        val moved = PlanPlace(key.kind, key.id, (column + 0.5) / columns, (row + 0.5) / rows)
+        val i = places.indexOfFirst { it.key == key }
+        return copy(places = if (i < 0) places + moved else places.toMutableList().also { it[i] = moved })
+    }
+
     private fun change(
         key: Int,
         how: (DraftArea) -> DraftArea,
@@ -138,6 +221,20 @@ data class PlanDraft(
             )
     }
 }
+
+/** Which relay or sensor a place is: a plan places each once. */
+data class PlaceKey(
+    val kind: String,
+    val id: String,
+)
+
+val PlanPlace.key: PlaceKey get() = PlaceKey(kind, id)
+
+/** The cell a fraction of the plan falls in, of [cells]. */
+private fun cellOf(
+    f: Double,
+    cells: Int,
+): Int = if (f.isNaN()) 0 else (f.coerceIn(0.0, 1.0) * cells).toInt().coerceIn(0, (cells - 1).coerceAtLeast(0))
 
 private fun DraftArea.overlaps(
     x: Int,

@@ -211,6 +211,3 @@ private fun PlanArea.topLeft(cell: Float) = Offset(x * cell, y * cell)
 private fun PlanArea.size(cell: Float) = Size(width * cell, height * cell)
 
 private val MIN_LABEL = 24.dp
-
-/** Markers below this fraction of the plan's height carry their name above them. */
-private const val BOTTOM = 0.85

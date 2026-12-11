@@ -21,15 +21,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dgproman.pihome.R
+import io.github.dgproman.pihome.hub.PlanPlace
 import io.github.dgproman.pihome.plan.Editor
+import io.github.dgproman.pihome.plan.PlaceKey
 import io.github.dgproman.pihome.plan.PlanEditorViewModel
 import io.github.dgproman.pihome.plan.SaveProblem
 import io.github.dgproman.pihome.ui.Screen
@@ -40,6 +45,9 @@ import io.github.dgproman.pihome.ui.house.writeMessageFor
 import io.github.dgproman.pihome.ui.plan.AreaDialog
 import io.github.dgproman.pihome.ui.plan.EditorCanvas
 import io.github.dgproman.pihome.ui.plan.EditorPanel
+import io.github.dgproman.pihome.ui.plan.GhostLayer
+import io.github.dgproman.pihome.ui.plan.PlanDrop
+import io.github.dgproman.pihome.ui.plan.Tray
 
 /**
  * The house plan, drawn by hand. Leaving with changes asks first; saving
@@ -164,12 +172,45 @@ private fun Editing(
 ) {
     val enabled = !editing.saving
     val problem: (@Composable () -> Unit)? = editing.problem?.let { { SaveProblemNote(it, model::retry) } }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val devices = editing.devices
+    val names =
+        remember(devices) {
+            devices.relays.orEmpty().associate { PlaceKey(PlanPlace.RELAY, it.id) to it.label } +
+                devices.sensors.orEmpty().associate { PlaceKey(PlanPlace.SENSOR, it.id) to it.label }
+        }
+    val drop = remember { PlanDrop() }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { drop.overlay = it }, contentAlignment = AbsoluteAlignment.TopLeft) {
         val canvas = @Composable { modifier: Modifier ->
-            EditorCanvas(editing.draft, editing.selection, enabled, model::select, model::edit, modifier)
+            EditorCanvas(
+                editing.draft,
+                editing.selection,
+                editing.chosenPlace,
+                names,
+                enabled,
+                model::select,
+                model::selectPlace,
+                model::edit,
+                drop,
+                modifier,
+            )
+        }
+        val tray = @Composable {
+            Tray(editing, enabled, drop, model::put, model::drop, model::loadDevices, model::removeMissing)
         }
         val panel = @Composable { modifier: Modifier ->
-            EditorPanel(editing.draft, editing.selection, enabled, problem, model::edit, onRename, onAdd, modifier)
+            EditorPanel(
+                editing.draft,
+                editing.selection,
+                editing.chosenPlace,
+                names,
+                enabled,
+                problem,
+                model::edit,
+                onRename,
+                onAdd,
+                tray,
+                modifier,
+            )
         }
         if (maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -183,6 +224,7 @@ private fun Editing(
                 panel(Modifier.fillMaxWidth().heightIn(max = most))
             }
         }
+        GhostLayer(drop)
     }
 }
 

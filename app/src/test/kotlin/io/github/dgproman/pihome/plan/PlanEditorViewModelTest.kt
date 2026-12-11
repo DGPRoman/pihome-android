@@ -6,6 +6,10 @@ import io.github.dgproman.pihome.failure
 import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.PlanArea
+import io.github.dgproman.pihome.hub.PlanPlace
+import io.github.dgproman.pihome.hub.Reading
+import io.github.dgproman.pihome.hub.Relay
+import io.github.dgproman.pihome.hub.Sensor
 import io.github.dgproman.pihome.session.HOME
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -68,7 +72,7 @@ class PlanEditorViewModelTest {
 
             assertEquals(read, model.editing.draft.base)
             assertFalse(model.editing.maySave)
-            assertEquals(listOf("plan"), hubs.calls)
+            assertEquals(listOf("plan", "relays", "sensors"), hubs.calls)
         }
 
     @Test
@@ -139,7 +143,7 @@ class PlanEditorViewModelTest {
             model.save()
             advanceUntilIdle()
 
-            assertEquals(listOf("plan"), hubs.calls)
+            assertEquals(listOf("plan", "relays", "sensors"), hubs.calls)
         }
 
     @Test
@@ -372,5 +376,91 @@ class PlanEditorViewModelTest {
             model.undo()
             assertNull(model.editing.selection)
             assertFalse(model.editing.draft.dirty)
+        }
+
+    private val porch = Relay("porch", "Porch", on = false)
+    private val yard = Sensor("yard", "Yard", false, 300.0, null, Reading.Never, Reading.Never, Reading.Never)
+    private val porchKey = PlaceKey(PlanPlace.RELAY, "porch")
+
+    @Test
+    fun `the relays and sensors are read after the plan, and one tapped goes near the chosen area's middle`() =
+        runTest {
+            hubs.relays = { listOf(porch) }
+            hubs.sensors = { listOf(yard) }
+            val model = model()
+            advanceUntilIdle()
+
+            assertTrue(model.editing.devices.complete)
+            assertEquals(listOf(porch), model.editing.unplacedRelays)
+            assertEquals(listOf(yard), model.editing.unplacedSensors)
+
+            model.select(0)
+            model.put(porchKey)
+            // The kitchen is 6 by 4: its middle is the corner of cells 2 and 3 across, 1 and 2 down.
+            assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 2.5 / 16, 1.5 / 12), model.editing.draft.place(porchKey))
+            assertEquals(porchKey, model.editing.chosenPlace)
+            assertNull(model.editing.selection)
+            assertTrue(model.editing.unplacedRelays.isEmpty())
+
+            model.undo()
+            assertNull(model.editing.chosenPlace)
+            assertEquals(listOf(porch), model.editing.unplacedRelays)
+        }
+
+    @Test
+    fun `relays and sensors that fail to read leave the plan to draw, and are read again`() =
+        runTest {
+            onHub = read.copy(places = listOf(PlanPlace(PlanPlace.RELAY, "gone", 0.5, 0.5)))
+            hubs.relays = { throw failure(HubErrorKind.OFFLINE) }
+            hubs.sensors = { listOf(yard) }
+            val model = model()
+            advanceUntilIdle()
+
+            assertEquals(HubErrorKind.OFFLINE, model.editing.devices.failure)
+            assertFalse(model.editing.devices.complete)
+            assertTrue(model.editing.missing.isEmpty())
+            model.removeMissing()
+            assertFalse(model.editing.draft.dirty)
+            model.edit { it.nudge(0, 1, 0) }
+            assertTrue(model.editing.maySave)
+
+            hubs.relays = { listOf(porch) }
+            model.loadDevices()
+            advanceUntilIdle()
+            assertNull(model.editing.devices.failure)
+            assertEquals(listOf("gone"), model.editing.missing.map { it.id })
+
+            model.removeMissing()
+            assertTrue(
+                model.editing.draft.places
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `a refused session reading the devices is one refusal`() =
+        runTest {
+            hubs.relays = { throw failure(HubErrorKind.UNAUTHORIZED) }
+            hubs.sensors = { throw failure(HubErrorKind.UNAUTHORIZED) }
+            val model = model()
+            advanceUntilIdle()
+
+            assertEquals(1, refused)
+            assertTrue(model.state.value is Editor.Editing)
+        }
+
+    @Test
+    fun `one dropped goes to its cell's middle, and choosing an area lets go of it`() =
+        runTest {
+            val model = model()
+            advanceUntilIdle()
+
+            model.drop(porchKey, 0.99, 0.01)
+            assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 15.5 / 16, 0.5 / 12), model.editing.draft.place(porchKey))
+            assertEquals(porchKey, model.editing.chosenPlace)
+
+            model.select(0)
+            assertNull(model.editing.chosenPlace)
+            assertEquals(0, model.editing.selection)
         }
 }

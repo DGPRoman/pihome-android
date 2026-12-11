@@ -151,4 +151,25 @@ class PlanGeometryTest {
         assertEquals(Hit.Area(2), hitTest(drawn, 2, Point(210f, 10f), 20f, handlePx = 48f))
         assertEquals(Hit.Handle(2), hitTest(drawn, 2, Point(219f, 19f), 20f, handlePx = 48f))
     }
+
+    @Test
+    fun `a touch takes the nearest relay or sensor whose circle it is in, over an area, but not over the chosen corner`() {
+        val porch = PlaceKey(PlanPlace.RELAY, "porch")
+        val yard = PlaceKey(PlanPlace.SENSOR, "yard")
+        val markers = mapOf(porch to Point(50f, 50f), yard to Point(70f, 50f))
+        assertEquals(Hit.Place(porch), hitTest(drawn, null, Point(55f, 50f), 20f, 48f, markers, radiusPx = 16f))
+        assertEquals(Hit.Place(yard), hitTest(drawn, null, Point(65f, 50f), 20f, 48f, markers, radiusPx = 16f))
+        assertEquals(Hit.Area(1), hitTest(drawn, null, Point(50f, 70f), 20f, 48f, markers, radiusPx = 16f))
+
+        val atCorner = mapOf(porch to Point(120f, 120f))
+        assertEquals(Hit.Handle(1), hitTest(drawn, 1, Point(119f, 119f), 20f, 48f, atCorner, radiusPx = 16f))
+    }
+
+    @Test
+    fun `of two relays in one cell, a touch takes the one drawn on top`() {
+        val a = PlaceKey(PlanPlace.RELAY, "a")
+        val b = PlaceKey(PlanPlace.RELAY, "b")
+        val markers = mapOf(a to Point(50f, 50f), b to Point(50f, 50f))
+        assertEquals(Hit.Place(b), hitTest(drawn, null, Point(52f, 50f), 20f, 48f, markers, radiusPx = 16f))
+    }
 }

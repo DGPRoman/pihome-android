@@ -132,4 +132,59 @@ class PlanDraftTest {
                 .label,
         )
     }
+
+    private val porch = PlaceKey(PlanPlace.RELAY, "porch")
+    private val lamp = PlaceKey(PlanPlace.RELAY, "lamp")
+
+    @Test
+    fun `a place goes to the middle of its cell, kept on the plan, and not at all for NaN`() {
+        val placed = draft.place(lamp, 0.2, 0.9)
+        assertEquals(PlanPlace(PlanPlace.RELAY, "lamp", 3.5 / 16, 10.5 / 12), placed.place(lamp))
+        assertEquals(PlanPlace(PlanPlace.RELAY, "lamp", 15.5 / 16, 0.5 / 12), draft.place(lamp, 1.0, -3.0).place(lamp))
+        assertEquals(PlanPlace(PlanPlace.RELAY, "lamp", 15.5 / 16, 11.5 / 12), draft.place(lamp, Double.POSITIVE_INFINITY, 2.0).place(lamp))
+        assertEquals(draft, draft.place(lamp, Double.NaN, 0.5))
+        assertEquals(draft, draft.placeNear(lamp, 0.5, Double.NaN))
+
+        // One already on the plan moves, and is not there twice.
+        val moved = draft.place(porch, 0.0, 0.0)
+        assertEquals(places.size, moved.places.size)
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 0.5 / 16, 0.5 / 12), moved.place(porch))
+        assertTrue(moved.dirty)
+    }
+
+    @Test
+    fun `a place nudged moves a cell, and stays on the plan`() {
+        // The porch is at a quarter across and down: cell 4 of 16, cell 3 of 12.
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 5.5 / 16, 2.5 / 12), draft.nudgePlace(porch, 1, -1).place(porch))
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 0.5 / 16, 3.5 / 12), draft.nudgePlace(porch, -40, 0).place(porch))
+        assertEquals(draft, draft.nudgePlace(lamp, 1, 0))
+    }
+
+    @Test
+    fun `a place taken off goes, and others stay`() {
+        val off = draft.unplace(porch)
+        assertEquals(listOf("yard", "x"), off.places.map { it.id })
+        assertEquals(off, off.unplace(porch))
+    }
+
+    @Test
+    fun `missing relays and sensors are forgotten, and places of other kinds never are`() {
+        assertEquals(listOf("yard", "porch"), draft.missing(emptySet(), emptySet()).map { it.id })
+        assertEquals(listOf("yard"), draft.missing(setOf("porch"), emptySet()).map { it.id })
+        assertEquals(listOf("x", "porch"), draft.forgetMissing(setOf("porch"), emptySet()).places.map { it.id })
+        assertEquals(draft, draft.forgetMissing(setOf("porch"), setOf("yard")))
+    }
+
+    @Test
+    fun `the nearest free cell is the one asked for, else the next nearest, first in reading order`() {
+        // The yard sensor is at the middle, in cell 8, 6.
+        assertEquals(9 to 6, draft.nearestFree(9.5 / 16, 6.5 / 12))
+        assertEquals(7 to 5, draft.nearestFree(0.5, 0.5))
+        assertEquals(8 to 6, draft.nearestFree(8.5 / 16, 6.5 / 12, except = PlaceKey(PlanPlace.SENSOR, "yard")))
+        assertEquals(PlanPlace(PlanPlace.RELAY, "lamp", 7.5 / 16, 5.5 / 12), draft.placeNear(lamp, 0.5, 0.5).place(lamp))
+
+        val tiny = PlanDraft.of(HousePlan(0, 1, 1, emptyList(), listOf(PlanPlace(PlanPlace.RELAY, "porch", 0.5, 0.5))))
+        assertEquals(null, tiny.nearestFree(0.5, 0.5))
+        assertEquals(2, tiny.placeNear(lamp, 0.5, 0.5).places.size)
+    }
 }

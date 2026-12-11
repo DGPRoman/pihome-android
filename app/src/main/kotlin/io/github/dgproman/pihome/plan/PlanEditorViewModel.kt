@@ -7,6 +7,11 @@ import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.Hub
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.HubException
+import io.github.dgproman.pihome.hub.PlanPlace
+import io.github.dgproman.pihome.hub.Relay
+import io.github.dgproman.pihome.hub.Sensor
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,11 +37,40 @@ sealed interface Editor {
         val problem: SaveProblem? = null,
         /** Somebody else saved a plan since this one was read. */
         val conflict: Boolean = false,
+        /** The relay or sensor chosen, if any. Never at the same time as an area. */
+        val chosenPlace: PlaceKey? = null,
+        val devices: Devices = Devices(),
     ) : Editor {
         val draft: PlanDraft get() = history.draft
 
         val maySave: Boolean get() = !saving && draft.dirty && draft.problems().isEmpty()
+
+        /** The relays not on the plan, of those read. */
+        val unplacedRelays: List<Relay>
+            get() = devices.relays.orEmpty().filter { draft.place(PlaceKey(PlanPlace.RELAY, it.id)) == null }
+
+        val unplacedSensors: List<Sensor>
+            get() = devices.sensors.orEmpty().filter { draft.place(PlaceKey(PlanPlace.SENSOR, it.id)) == null }
+
+        /** Places of relays and sensors the hub no longer has. Only known once both were read. */
+        val missing: List<PlanPlace>
+            get() {
+                val relays = devices.relays ?: return emptyList()
+                val sensors = devices.sensors ?: return emptyList()
+                return draft.missing(relays.map { it.id }.toSet(), sensors.map { it.id }.toSet())
+            }
     }
+}
+
+/** The relays and sensors there are to put on the plan, as far as they were read. */
+data class Devices(
+    val relays: List<Relay>? = null,
+    val sensors: List<Sensor>? = null,
+    val reading: Boolean = false,
+    /** Why the last read of either failed. */
+    val failure: HubErrorKind? = null,
+) {
+    val complete: Boolean get() = relays != null && sensors != null
 }
 
 /** Why the last save did not end the editing. */
@@ -65,8 +99,10 @@ sealed interface SaveProblem {
 /**
  * The house plan being drawn: read once, changed here, and saved whole.
  *
- * Nothing is read again while drawing, and the draft lives only here: it lasts
- * as long as the screen, turning the phone included, and not past the process.
+ * The relays and sensors are read after the plan, and drawing does not wait
+ * for them nor stop when they fail. Nothing is read again while drawing, and
+ * the draft lives only here: it lasts as long as the screen, turning the phone
+ * included, and not past the process.
  *
  * **A save is never sent twice blind.** When its answer is lost, or the hub
  * says the plan changed, the plan is read: if it is what was sent, the save
@@ -102,23 +138,82 @@ class PlanEditorViewModel(
         viewModelScope.launch {
             editor.value =
                 try {
-                    Editor.Editing(History(PlanDraft.of(hub.plan())))
+                    Editor.Editing(History(PlanDraft.of(hub.plan())), devices = Devices(reading = true))
                 } catch (e: HubException) {
                     Log.i(TAG, "the plan was not read: ${e.kind}", e)
                     failed(e.kind)
                     if (e.kind == HubErrorKind.NOT_FOUND) Editor.Unsupported else Editor.Failed(e.kind)
                 }
+            if (editor.value is Editor.Editing) readDevices()
         }
     }
 
-    fun select(key: Int?) = editing { it.copy(selection = key?.takeIf { k -> it.draft.area(k) != null }) }
+    /** Read the relays and sensors again, as after they failed. */
+    fun loadDevices() {
+        val current = editor.value as? Editor.Editing ?: return
+        if (stopped || current.devices.reading) return
+        editing { it.copy(devices = it.devices.copy(reading = true, failure = null)) }
+        viewModelScope.launch { readDevices() }
+    }
+
+    private suspend fun readDevices() =
+        coroutineScope {
+            val relays = async { attempt { hub.relays() } }
+            val sensors = async { attempt { hub.sensors() } }
+            val (r, rFailure) = relays.await()
+            val (s, sFailure) = sensors.await()
+            // What was read before stays, should this read fail.
+            editing { it.copy(devices = Devices(r ?: it.devices.relays, s ?: it.devices.sensors, false, rFailure ?: sFailure)) }
+        }
+
+    private suspend fun <T> attempt(call: suspend () -> T): Pair<T?, HubErrorKind?> =
+        try {
+            call() to null
+        } catch (e: HubException) {
+            Log.i(TAG, "the devices were not read: ${e.kind}", e)
+            failed(e.kind)
+            null to e.kind
+        }
+
+    fun select(key: Int?) = editing { it.copy(selection = key?.takeIf { k -> it.draft.area(k) != null }, chosenPlace = null) }
+
+    fun selectPlace(key: PlaceKey?) = editing { it.copy(chosenPlace = key?.takeIf { k -> it.draft.place(k) != null }, selection = null) }
+
+    /** [key] onto the plan, near the middle of the chosen area or else of the plan, and chosen. */
+    fun put(key: PlaceKey) =
+        editing { current ->
+            if (current.saving) return@editing current
+            val draft = current.draft
+            val area = current.selection?.let(draft::area)
+            val fx = area?.let { (it.x + it.width / 2.0) / draft.columns } ?: 0.5
+            val fy = area?.let { (it.y + it.height / 2.0) / draft.rows } ?: 0.5
+            current.copy(history = current.history.then(draft.placeNear(key, fx, fy)), selection = null, chosenPlace = key)
+        }
+
+    /** [key] onto the plan where it was let go, at fractions [fx], [fy], and chosen. */
+    fun drop(
+        key: PlaceKey,
+        fx: Double,
+        fy: Double,
+    ) = editing { current ->
+        if (current.saving) return@editing current
+        val next = current.history.then(current.draft.place(key, fx, fy))
+        current.copy(history = next, selection = null, chosenPlace = key.takeIf { next.draft.place(it) != null })
+    }
+
+    /** Places of relays and sensors the hub no longer has, off the plan. Only once both were read. */
+    fun removeMissing() {
+        val current = editor.value as? Editor.Editing ?: return
+        val relays = current.devices.relays ?: return
+        val sensors = current.devices.sensors ?: return
+        edit { it.forgetMissing(relays.map { r -> r.id }.toSet(), sensors.map { s -> s.id }.toSet()) }
+    }
 
     /** One step to undo: a finished gesture, a button, a dialog. */
     fun edit(change: (PlanDraft) -> PlanDraft) =
         editing { current ->
             if (current.saving) return@editing current
-            val next = current.history.then(change(current.draft))
-            current.copy(history = next, selection = current.selection?.takeIf { next.draft.area(it) != null })
+            current.kept(current.history.then(change(current.draft)))
         }
 
     /** A new area, chosen. */
@@ -134,14 +229,14 @@ class PlanEditorViewModel(
                 next.draft.areas
                     .last()
                     .key,
+            chosenPlace = null,
         )
     }
 
     fun undo() =
         editing { current ->
             if (current.saving) return@editing current
-            val next = current.history.undo()
-            current.copy(history = next, selection = current.selection?.takeIf { next.draft.area(it) != null })
+            current.kept(current.history.undo())
         }
 
     fun save() {
@@ -247,6 +342,14 @@ class PlanEditorViewModel(
             }
         }
     }
+
+    /** [next] as the history, and the choice as far as it is still there. */
+    private fun Editor.Editing.kept(next: History) =
+        copy(
+            history = next,
+            selection = selection?.takeIf { next.draft.area(it) != null },
+            chosenPlace = chosenPlace?.takeIf { next.draft.place(it) != null },
+        )
 
     private fun problemOf(kind: HubErrorKind): SaveProblem =
         when (kind) {
