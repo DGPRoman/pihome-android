@@ -140,6 +140,17 @@ because the hub counts a refused session against the phone's address: an ended s
 costs one refusal, not four. A failed read leaves the last answer on screen, under a note
 saying it is the last one the hub gave.
 
+**The house as a plan, where one is drawn.** The hub keeps a plan of the house: areas in
+whole cells of a grid, and relays and sensors at points on it. Where the plan has something on
+it, the house screen offers it in place of the list, chosen per hub and kept on the phone; a
+hub with no plan, or too old to keep one, shows the list and offers nothing else. A relay on
+the plan is its own switch, at least 48dp to a finger and held for its settings, and says its
+state and any timer to a screen reader as its card does. Markers that would sit on each other
+are drawn apart without being moved on the plan. Whatever the plan does not place is under
+it as cards, with devices and rules as in the list, so the plan never does less than the
+list. A sensor pulses only for motion that arrives while the plan is open. The plan is laid
+out from the top left in either layout direction: a picture of the house is not mirrored.
+
 **Every reading has its own age.** A sensor's "last seen" moves with any reading, so it cannot
 say whether a particular one is current. Each reading is judged by its own time against the
 sensor's window, and one that has no time is neither current nor stale.
@@ -258,6 +269,7 @@ app/                           the Android application
     │   │   ├── connect/           joining, logging in, invitations arriving, the local network
     │   │   ├── house/             the house as the hub reports it: polling, presses, ages
     │   │   ├── people/            accounts and invitations, for an admin, and the QR code
+    │   │   ├── plan/              where things go on the house plan, as plain arithmetic
     │   │   ├── quick/             the tile and the launcher shortcuts, and what they share with the widget
     │   │   ├── session/           the encrypted session, and the gate above the screens
     │   │   ├── widget/            the home-screen widget: what it keeps, says and draws, and its refresh
@@ -266,6 +278,7 @@ app/                           the Android application
     │   │       ├── connect/       what the connecting screens share
     │   │       ├── house/         relays, sensors, devices and rules on screen
     │   │       ├── people/        accounts, adding a person, and the invitation on screen
+    │   │       ├── plan/          the house plan on screen: areas and markers
     │   │       ├── screens/       one file per screen
     │   │       └── theme/         colours from the web client's tokens
     │   └── res/                   strings in two languages, icons, backup rules
@@ -279,7 +292,7 @@ hub-client/                    plain Kotlin: everything that talks to the hub
     │   ├── HubAddress.kt      what may be typed in as a hub, and the http rule
     │   ├── HomeNetwork.kt     which addresses count as home, and need the permission
     │   ├── InvitationLink.kt  /join#token links, and the pihome://join links the join page sends
-    │   └── Session.kt, House.kt, Accounts.kt   what the hub answers
+    │   └── Session.kt, House.kt, Plan.kt, Accounts.kt   what the hub answers
     ├── test/                  against recorded replies
     └── contractTest/          against a running hub, and the house it is started with
 scripts/contract-test.sh       starts that hub and runs them
@@ -289,16 +302,17 @@ gradle/libs.versions.toml      every dependency version, exact
 
 ## Roadmap
 
-| Phase | Scope                                                       | Issue       | Status  |
-| ----- | ----------------------------------------------------------- | ----------- | ------- |
-| 1     | Build, checks and CI                                        | #1          | ✅ done  |
-| 2     | Hub client, tested against recorded replies and a real hub  | #2, #3      | ✅ done  |
-| 3     | App shell: theme, navigation, session storage               | #4          | ✅ done  |
-| 4     | Connecting: invitation, password, local-network permission  | #5          | ✅ done  |
-| 5     | The house: relays, sensors, devices, rules                  | #6          | ✅ done  |
-| 6     | People and invitations, for an admin                        | #7          | ✅ done  |
-| 7     | Quick Settings tile, home-screen widget, launcher shortcuts | #8, #9, #10 | ✅ done  |
-| 8     | Signed releases                                             | #11         | ✅ done  |
+| Phase | Scope                                                       | Issue       | Status      |
+| ----- | ----------------------------------------------------------- | ----------- | ----------- |
+| 1     | Build, checks and CI                                        | #1          | ✅ done      |
+| 2     | Hub client, tested against recorded replies and a real hub  | #2, #3      | ✅ done      |
+| 3     | App shell: theme, navigation, session storage               | #4          | ✅ done      |
+| 4     | Connecting: invitation, password, local-network permission  | #5          | ✅ done      |
+| 5     | The house: relays, sensors, devices, rules                  | #6          | ✅ done      |
+| 6     | People and invitations, for an admin                        | #7          | ✅ done      |
+| 7     | Quick Settings tile, home-screen widget, launcher shortcuts | #8, #9, #10 | ✅ done      |
+| 8     | Signed releases                                             | #11         | ✅ done      |
+| 9     | The house as a plan, and drawing it                         |             | in progress |
 
 ## License
 

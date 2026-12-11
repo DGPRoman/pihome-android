@@ -83,6 +83,12 @@ class HouseViewModel(
     /** The event stream is open and has spoken, so what it carries is current. */
     private var live = false
 
+    /** False once the hub said it keeps no plan, until the screen comes back or is pulled. */
+    private var askForPlan = true
+
+    /** Reads of the plan begun, so a pull can tell whether the round it joined asked. */
+    private var planReads = 0
+
     /**
      * Keep the house current until cancelled: for as long as the screen is in view.
      *
@@ -90,6 +96,8 @@ class HouseViewModel(
      * session that has ended costs one refusal, as for any other read.
      */
     suspend fun poll() {
+        // The hub may have been updated since.
+        askForPlan = true
         refresh().join()
         if (stopped) return
         coroutineScope {
@@ -205,6 +213,7 @@ class HouseViewModel(
                     launch { read({ hub.sensors() }) { section -> copy(sensors = section(sensors)) } }
                     launch { read({ hub.devices() }) { section -> copy(devices = section(devices)) } }
                     launch { read({ hub.rules() }) { section -> copy(rules = section(rules)) } }
+                    if (askForPlan) launch { readPlan() }
                 }
             }.also { round = it }
     }
@@ -213,8 +222,13 @@ class HouseViewModel(
     fun pull() {
         viewModelScope.launch {
             house.update { it.copy(refreshing = true) }
+            val recheck = !askForPlan
+            askForPlan = true
+            val before = planReads
             try {
                 refresh().join()
+                // The round joined may have passed the plan before the flag was set.
+                if (recheck && planReads == before) readPlan()
             } finally {
                 house.update { it.copy(refreshing = false) }
             }
@@ -493,6 +507,24 @@ class HouseViewModel(
         } catch (e: HubException) {
             house.update { it.put { section -> section.copy(failure = e.kind) } }
             failed(e.kind)
+        }
+    }
+
+    /** As [read], except that a hub with no plan is not a failure: the house is shown as a list. */
+    private suspend fun readPlan() {
+        if (stopped) return
+        planReads++
+        try {
+            val plan = hub.plan()
+            house.update { it.copy(plan = Section(plan, clock.instant()), planUnsupported = false) }
+        } catch (e: HubException) {
+            if (e.kind == HubErrorKind.NOT_FOUND) {
+                askForPlan = false
+                house.update { it.copy(plan = Section(), planUnsupported = true) }
+            } else {
+                house.update { it.copy(plan = it.plan.copy(failure = e.kind)) }
+                failed(e.kind)
+            }
         }
     }
 

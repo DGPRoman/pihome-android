@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,8 +30,11 @@ import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.connect.Incoming
 import io.github.dgproman.pihome.connect.JoinViewModel
 import io.github.dgproman.pihome.connect.LogInViewModel
+import io.github.dgproman.pihome.house.HouseView
+import io.github.dgproman.pihome.house.HouseViewChoice
 import io.github.dgproman.pihome.house.HouseViewModel
 import io.github.dgproman.pihome.house.mayChangeTheHouse
+import io.github.dgproman.pihome.house.on
 import io.github.dgproman.pihome.hub.InputProblem
 import io.github.dgproman.pihome.hub.InvitationLink
 import io.github.dgproman.pihome.people.PeopleViewModel
@@ -51,6 +55,8 @@ import io.github.dgproman.pihome.ui.screens.SessionEndedScreen
 import io.github.dgproman.pihome.ui.screens.TileScreen
 import io.github.dgproman.pihome.ui.screens.WelcomeScreen
 import io.github.dgproman.pihome.update.UpdateViewModel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.Instant
 
 /**
@@ -205,14 +211,24 @@ private fun SignedIn(
                         installer = graph.installer,
                     )
                 }
-            HouseScreen(
-                model = model,
-                updates = updates,
-                mayChange = saved.session.role.mayChangeTheHouse,
-                zone = graph.clock.zone,
-                onAccount = { backStack.add(Account) },
-                onPeople = if (saved.session.role.mayManagePeople) ({ backStack.add(People) }) else null,
-            )
+            val views = remember(graph, saved.address) { graph.houseViews.choice.map { it.on(saved.address) } }
+            // Null only until the choice is read, which is no reason to show the list first.
+            val view by views.collectAsStateWithLifecycle<HouseView?>(initialValue = null)
+            val stored = view
+            if (stored == null) {
+                Box(Modifier.fillMaxSize())
+            } else {
+                HouseScreen(
+                    model = model,
+                    updates = updates,
+                    mayChange = saved.session.role.mayChangeTheHouse,
+                    zone = graph.clock.zone,
+                    onAccount = { backStack.add(Account) },
+                    onPeople = if (saved.session.role.mayManagePeople) ({ backStack.add(People) }) else null,
+                    view = stored,
+                    onView = { chosen -> graph.scope.launch { graph.houseViews.choose(HouseViewChoice(saved.address.origin, chosen)) } },
+                )
+            }
         }
         entry<People> {
             val model =

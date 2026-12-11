@@ -112,6 +112,14 @@
     <string name="all_off">Вимкнути все</string>
     <string name="all_off_unconfirmed">Зрозумілої відповіді не прийшло, тож реле, можливо, вже вимкнені. Перевіряю на хабі.</string>
 
+    <!-- The house as a plan -->
+    <string name="house_show_plan">Показати план</string>
+    <string name="house_show_list">Показати список</string>
+    <string name="plan_title">План</string>
+    <string name="plan_loading">Читаю план…</string>
+    <string name="plan_empty">На плані ще нічого немає.</string>
+    <string name="plan_not_on_plan">Не на плані</string>
+
     <!-- The house: sensors -->
     <string name="sensors_title">Датчики</string>
     <string name="sensors_loading">Читаю датчики…</string>

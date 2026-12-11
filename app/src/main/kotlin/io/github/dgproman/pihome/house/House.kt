@@ -2,6 +2,7 @@ package io.github.dgproman.pihome.house
 
 import io.github.dgproman.pihome.hub.AutomationRule
 import io.github.dgproman.pihome.hub.Device
+import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.hub.Role
@@ -78,6 +79,9 @@ data class House(
     val sensors: Section<List<Sensor>> = Section(),
     val devices: Section<List<Device>> = Section(),
     val rules: Section<List<AutomationRule>> = Section(),
+    val plan: Section<HousePlan> = Section(),
+    /** The hub keeps no plan: it is too old to. Not a failure, so nothing says so but the list. */
+    val planUnsupported: Boolean = false,
     /** A refresh the person asked for by pulling the screen down, and only that. */
     val refreshing: Boolean = false,
 )

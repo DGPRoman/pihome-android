@@ -17,10 +17,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -35,7 +31,6 @@ import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.house.AllOff
 import io.github.dgproman.pihome.house.Control
 import io.github.dgproman.pihome.house.RelayRow
-import io.github.dgproman.pihome.hub.AutomationRule
 import io.github.dgproman.pihome.hub.HubErrorKind
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.ui.connect.messageFor
@@ -60,8 +55,8 @@ fun AllOffButton(
 }
 
 /**
- * The relays, each a switch. Holding one opens its settings: a timer, a limit,
- * its automation and the rules that switch it.
+ * The relays, each a switch. Holding one asks for its settings: a timer, a
+ * limit, its automation and the rules that switch it.
  */
 @Composable
 fun RelayList(
@@ -70,14 +65,18 @@ fun RelayList(
     mayChange: Boolean,
     zone: ZoneId,
     onSet: (String, Boolean) -> Unit,
-    onAutomatic: (String, Boolean) -> Unit,
-    onTurnOnFor: (String, Int) -> Unit = { _, _ -> },
-    onLimit: (String, Int?) -> Unit = { _, _ -> },
-    rules: List<AutomationRule> = emptyList(),
-    sensorNames: Map<String, String> = emptyMap(),
+    onSettings: (String) -> Unit,
 ) {
-    // The relay whose settings are open.
-    var settings by rememberSaveable { mutableStateOf<String?>(null) }
+    RelayNotes(allOff, mayChange)
+    RelayCards(rows, mayChange, zone, onSet, onSettings)
+}
+
+/** What is said above the relays: why they cannot be switched, and what became of all off. */
+@Composable
+fun RelayNotes(
+    allOff: AllOff,
+    mayChange: Boolean,
+) {
     // Shown rather than hidden: a switch that is missing says the house cannot be
     // switched from here at all, one that is there and says why says whom to ask.
     if (!mayChange) Note(stringResource(R.string.read_only))
@@ -85,6 +84,17 @@ fun RelayList(
     if (failure != null) {
         Problem(stringResource(if (allOff.unconfirmed) R.string.all_off_unconfirmed else writeMessageFor(failure)))
     }
+}
+
+/** The relays as cards, each its own switch. */
+@Composable
+fun RelayCards(
+    rows: List<RelayRow>,
+    mayChange: Boolean,
+    zone: ZoneId,
+    onSet: (String, Boolean) -> Unit,
+    onSettings: (String) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
             RelaySwitch(
@@ -92,23 +102,10 @@ fun RelayList(
                 mayChange = mayChange,
                 zone = zone,
                 onSet = { on -> onSet(row.relay.id, on) },
-                onSettings = { settings = row.relay.id },
+                onSettings = { onSettings(row.relay.id) },
             )
         }
     }
-
-    RelaySettingsHost(
-        rows = rows,
-        zone = zone,
-        rules = rules,
-        relayNames = rows.associate { it.relay.id to it.relay.label },
-        sensorNames = sensorNames,
-        openId = settings,
-        onClose = { settings = null },
-        onTurnOnFor = onTurnOnFor,
-        onLimit = onLimit,
-        onAutomatic = onAutomatic,
-    )
 }
 
 /** When something will switch this relay off, if it is on: the soonest of a timer, a limit and a rule. */

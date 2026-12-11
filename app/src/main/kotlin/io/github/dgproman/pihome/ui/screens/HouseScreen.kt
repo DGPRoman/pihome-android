@@ -7,6 +7,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -18,9 +21,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.house.AllOff
 import io.github.dgproman.pihome.house.House
+import io.github.dgproman.pihome.house.HouseView
 import io.github.dgproman.pihome.house.HouseViewModel
 import io.github.dgproman.pihome.house.RelayRow
 import io.github.dgproman.pihome.house.Section
+import io.github.dgproman.pihome.house.effectiveView
 import io.github.dgproman.pihome.hub.AutomationRule
 import io.github.dgproman.pihome.hub.Reading
 import io.github.dgproman.pihome.hub.Relay
@@ -31,9 +36,11 @@ import io.github.dgproman.pihome.ui.house.AllOffButton
 import io.github.dgproman.pihome.ui.house.DeviceItem
 import io.github.dgproman.pihome.ui.house.HouseSection
 import io.github.dgproman.pihome.ui.house.RelayList
+import io.github.dgproman.pihome.ui.house.RelaySettingsHost
 import io.github.dgproman.pihome.ui.house.RuleItem
 import io.github.dgproman.pihome.ui.house.SensorItem
 import io.github.dgproman.pihome.ui.house.UpdateBanner
+import io.github.dgproman.pihome.ui.plan.PlanBody
 import io.github.dgproman.pihome.ui.theme.PihomeTheme
 import io.github.dgproman.pihome.update.UpdateState
 import io.github.dgproman.pihome.update.UpdateViewModel
@@ -54,6 +61,9 @@ fun HouseScreen(
     onPeople: (() -> Unit)? = null,
     /** A newer app from the hub. Null where updates are not offered. */
     updates: UpdateViewModel? = null,
+    /** The view the person chose. Shown only where the hub's plan has something on it. */
+    view: HouseView = HouseView.LIST,
+    onView: (HouseView) -> Unit = {},
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, lifecycle) {
@@ -66,6 +76,7 @@ fun HouseScreen(
     }
     val house by model.state.collectAsStateWithLifecycle()
     val update = updates?.state?.collectAsStateWithLifecycle()?.value ?: UpdateState.None
+    val shown = effectiveView(view, house.plan, house.planUnsupported)
     HouseContent(
         house = house,
         mayChange = mayChange,
@@ -81,10 +92,17 @@ fun HouseScreen(
         onPeople = onPeople,
         update = update,
         onUpdate = { updates?.install() },
+        view = shown.view,
+        toggle = shown.toggle,
+        onView = onView,
     )
 }
 
-/** The house as given, in the web client's order: relays, sensors, devices, automation. */
+/**
+ * The house as given: as a list in the web client's order, relays, sensors,
+ * devices, automation; or as the plan, with devices and automation under it.
+ * [toggle] offers the other view.
+ */
 @Composable
 fun HouseContent(
     house: House,
@@ -101,10 +119,32 @@ fun HouseContent(
     onPeople: (() -> Unit)? = null,
     update: UpdateState = UpdateState.None,
     onUpdate: () -> Unit = {},
+    view: HouseView = HouseView.LIST,
+    toggle: Boolean = false,
+    onView: (HouseView) -> Unit = {},
 ) {
+    // The relay whose settings are open, from either view.
+    var settings by rememberSaveable { mutableStateOf<String?>(null) }
+    val rows = house.relays.data.orEmpty()
+    val relayNames = rows.associate { it.relay.id to it.relay.label }
+    val sensorNames =
+        house.sensors.data
+            .orEmpty()
+            .associate { it.id to it.label }
     Screen(
         title = stringResource(R.string.house_title),
         actions = {
+            if (toggle) {
+                if (view == HouseView.LIST) {
+                    IconButton(onClick = { onView(HouseView.PLAN) }) {
+                        Icon(painterResource(R.drawable.ic_plan), contentDescription = stringResource(R.string.house_show_plan))
+                    }
+                } else {
+                    IconButton(onClick = { onView(HouseView.LIST) }) {
+                        Icon(painterResource(R.drawable.ic_list), contentDescription = stringResource(R.string.house_show_list))
+                    }
+                }
+            }
             if (onPeople != null) {
                 IconButton(onClick = onPeople) {
                     Icon(painterResource(R.drawable.ic_people), contentDescription = stringResource(R.string.people_title))
@@ -120,40 +160,34 @@ fun HouseContent(
         Column(verticalArrangement = Arrangement.spacedBy(32.dp)) {
             UpdateBanner(update, onUpdate)
 
-            HouseSection(
-                title = stringResource(R.string.relays_title),
-                section = house.relays,
-                loading = R.string.relays_loading,
-                empty = R.string.relays_empty,
-                isEmpty = { it.isEmpty() },
-                onRetry = onRetry,
-                action = { AllOffButton(house.relays.data, house.allOff, mayChange, onAllOff) },
-            ) { rows ->
-                RelayList(
-                    rows = rows,
-                    allOff = house.allOff,
-                    mayChange = mayChange,
-                    zone = zone,
-                    onSet = onSet,
-                    onAutomatic = onAutomatic,
-                    onTurnOnFor = onTurnOnFor,
-                    onLimit = onLimit,
-                    rules = house.rules.data.orEmpty(),
-                    sensorNames =
-                        house.sensors.data
-                            .orEmpty()
-                            .associate { it.id to it.label },
-                )
-            }
+            when (view) {
+                HouseView.PLAN -> {
+                    PlanBody(house, mayChange, zone, onSet, onAllOff, onRetry, onSettings = { settings = it })
+                }
 
-            HouseSection(
-                title = stringResource(R.string.sensors_title),
-                section = house.sensors,
-                loading = R.string.sensors_loading,
-                empty = R.string.sensors_empty,
-                isEmpty = { it.isEmpty() },
-                onRetry = onRetry,
-            ) { sensors -> sensors.forEach { SensorItem(it, house.sensors.asOf ?: Instant.EPOCH) } }
+                HouseView.LIST -> {
+                    HouseSection(
+                        title = stringResource(R.string.relays_title),
+                        section = house.relays,
+                        loading = R.string.relays_loading,
+                        empty = R.string.relays_empty,
+                        isEmpty = { it.isEmpty() },
+                        onRetry = onRetry,
+                        action = { AllOffButton(house.relays.data, house.allOff, mayChange, onAllOff) },
+                    ) { list ->
+                        RelayList(list, house.allOff, mayChange, zone, onSet, onSettings = { settings = it })
+                    }
+
+                    HouseSection(
+                        title = stringResource(R.string.sensors_title),
+                        section = house.sensors,
+                        loading = R.string.sensors_loading,
+                        empty = R.string.sensors_empty,
+                        isEmpty = { it.isEmpty() },
+                        onRetry = onRetry,
+                    ) { sensors -> sensors.forEach { SensorItem(it, house.sensors.asOf ?: Instant.EPOCH) } }
+                }
+            }
 
             HouseSection(
                 title = stringResource(R.string.devices_title),
@@ -164,14 +198,6 @@ fun HouseContent(
                 onRetry = onRetry,
             ) { devices -> devices.forEach { DeviceItem(it, house.devices.asOf ?: Instant.EPOCH) } }
 
-            val relayNames =
-                house.relays.data
-                    .orEmpty()
-                    .associate { it.relay.id to it.relay.label }
-            val sensorNames =
-                house.sensors.data
-                    .orEmpty()
-                    .associate { it.id to it.label }
             HouseSection(
                 title = stringResource(R.string.rules_title),
                 section = house.rules,
@@ -182,6 +208,19 @@ fun HouseContent(
             ) { rules -> rules.forEach { RuleItem(it, relayNames, sensorNames) } }
         }
     }
+
+    RelaySettingsHost(
+        rows = rows,
+        zone = zone,
+        rules = house.rules.data.orEmpty(),
+        relayNames = relayNames,
+        sensorNames = sensorNames,
+        openId = settings,
+        onClose = { settings = null },
+        onTurnOnFor = onTurnOnFor,
+        onLimit = onLimit,
+        onAutomatic = onAutomatic,
+    )
 }
 
 @Preview(showBackground = true, heightDp = 1400)

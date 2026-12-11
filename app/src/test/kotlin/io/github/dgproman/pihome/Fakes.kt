@@ -6,6 +6,7 @@ import io.github.dgproman.pihome.hub.AccountChange
 import io.github.dgproman.pihome.hub.AutomationRule
 import io.github.dgproman.pihome.hub.Device
 import io.github.dgproman.pihome.hub.HouseEvent
+import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.Hub
 import io.github.dgproman.pihome.hub.HubAddress
 import io.github.dgproman.pihome.hub.HubErrorKind
@@ -68,6 +69,9 @@ class FakeHubs : Hubs {
     var offeredApp: suspend () -> OfferedApp? = { null }
     var downloadApp: suspend (OfferedApp, java.io.OutputStream) -> Unit = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
     var rules: suspend () -> List<AutomationRule> = { emptyList() }
+
+    /** A plan nobody has drawn yet, unless a test draws one. */
+    var plan: suspend () -> HousePlan = { HousePlan(0, 16, 12, emptyList(), emptyList()) }
     var accounts: suspend () -> List<Account> = { emptyList() }
     var createAccount: suspend (String, ManagedRole) -> Account = { _, _ -> throw failure(HubErrorKind.CONFLICT) }
     var changeAccount: suspend (String, AccountChange) -> Account = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
@@ -186,6 +190,11 @@ class FakeHubs : Hubs {
             override suspend fun rules(): List<AutomationRule> {
                 calls += "rules"
                 return this@FakeHubs.rules()
+            }
+
+            override suspend fun plan(): HousePlan {
+                calls += "plan"
+                return this@FakeHubs.plan()
             }
 
             override suspend fun accounts(): List<Account> {

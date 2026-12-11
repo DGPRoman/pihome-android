@@ -4,6 +4,10 @@ import android.content.Context
 import io.github.dgproman.pihome.connect.AndroidLocalNetwork
 import io.github.dgproman.pihome.connect.IncomingInvitations
 import io.github.dgproman.pihome.connect.LocalNetwork
+import io.github.dgproman.pihome.house.HouseViewChoices
+import io.github.dgproman.pihome.house.MemoryHouseViewChoices
+import io.github.dgproman.pihome.house.StoredHouseViewChoices
+import io.github.dgproman.pihome.house.houseViewData
 import io.github.dgproman.pihome.quick.AndroidShortcutShelf
 import io.github.dgproman.pihome.quick.LightsChoices
 import io.github.dgproman.pihome.quick.QuickActions
@@ -69,6 +73,8 @@ class AppGraph(
     val installedVersion: Long = 1,
     /** Whether to offer updates at all: not in a debug build, which no release installs over. */
     val offersUpdates: Boolean = false,
+    /** Whether the house is shown as a list or as the plan. In memory, in tests. */
+    val houseViews: HouseViewChoices = MemoryHouseViewChoices(),
 ) {
     val gate = SessionGate(sessions, scope, hubs)
 
@@ -121,6 +127,7 @@ class AppGraph(
                 installedVersion = BuildConfig.VERSION_CODE.toLong(),
                 // A debug build is signed with another key, so Android would refuse a release over it.
                 offersUpdates = !BuildConfig.DEBUG,
+                houseViews = StoredHouseViewChoices(context.houseViewData),
             )
 
         private object NoWidgets : WidgetHost {

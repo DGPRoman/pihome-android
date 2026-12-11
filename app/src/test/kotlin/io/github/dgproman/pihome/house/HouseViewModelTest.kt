@@ -5,7 +5,9 @@ import io.github.dgproman.pihome.MainDispatcherRule
 import io.github.dgproman.pihome.TestClock
 import io.github.dgproman.pihome.failure
 import io.github.dgproman.pihome.hub.HouseEvent
+import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.HubErrorKind
+import io.github.dgproman.pihome.hub.PlanArea
 import io.github.dgproman.pihome.hub.Reading
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.hub.Sensor
@@ -97,7 +99,7 @@ class HouseViewModelTest {
             advanceUntilIdle()
 
             assertEquals("relays", hubs.calls.first())
-            assertEquals(setOf("sensors", "devices", "rules"), hubs.calls.drop(1).toSet())
+            assertEquals(setOf("sensors", "devices", "rules", "plan"), hubs.calls.drop(1).toSet())
             val house = model.state.value
             assertEquals(listOf(porch, gate), house.relays.data!!.map { it.relay })
             assertEquals(listOf(yard), house.sensors.data)
@@ -210,7 +212,7 @@ class HouseViewModelTest {
             val model = model()
             backgroundScope.launch { model.poll() }
             runCurrent()
-            assertEquals(listOf("relays", "sensors", "devices", "rules", "events"), hubs.calls)
+            assertEquals(listOf("relays", "sensors", "devices", "rules", "plan", "events"), hubs.calls)
 
             val moved = yard.copy(motion = Reading.Value(true, null), lastMotionAt = clock.instant())
             stream.send(HouseEvent.Relays(listOf(porch.copy(on = true), gate)))
@@ -472,7 +474,7 @@ class HouseViewModelTest {
 
             assertEquals(RelayRow(porch.copy(on = true)), model.relay("porch"))
             assertEquals(
-                listOf("relays", "sensors", "devices", "rules", "set porch true", "sensors", "devices", "rules", "relays"),
+                listOf("relays", "sensors", "devices", "rules", "plan", "set porch true", "sensors", "devices", "rules", "plan", "relays"),
                 hubs.calls,
             )
         }
@@ -744,5 +746,105 @@ class HouseViewModelTest {
             assertEquals(listOf("set porch true"), hubs.calls)
             assertEquals(1, refused)
             assertNull(model.relay("gate").failure)
+        }
+
+    private val drawn = HousePlan(1, 16, 12, listOf(PlanArea("room", "Kitchen", 0, 0, 6, 4)), emptyList())
+
+    @Test
+    fun `the plan is read with the rest`() =
+        runTest {
+            hubs.plan = { drawn }
+            val model = model()
+
+            model.refresh()
+            advanceUntilIdle()
+
+            assertEquals(Section(drawn, clock.now), model.state.value.plan)
+            assertFalse(model.state.value.planUnsupported)
+        }
+
+    @Test
+    fun `a hub with no plan is not a failure, and is not asked again until the screen is back`() =
+        runTest {
+            hubs.plan = { throw failure(HubErrorKind.NOT_FOUND) }
+            val model = model()
+            val polling = backgroundScope.launch { model.poll() }
+            runCurrent()
+
+            val house = model.state.value
+            assertTrue(house.planUnsupported)
+            assertEquals(Section<HousePlan>(), house.plan)
+            assertEquals(listOf(porch, gate), house.relays.data!!.map { it.relay })
+            assertNull(house.relays.failure)
+            assertEquals(0, refused)
+            assertEquals(0, forbidden)
+
+            advanceTimeBy(Duration.ofSeconds(10).toMillis() + 1)
+            assertEquals(2, hubs.calls.count { it == "relays" })
+            assertEquals(1, hubs.calls.count { it == "plan" })
+
+            // Back in view, after the hub was updated.
+            polling.cancel()
+            hubs.plan = { drawn }
+            backgroundScope.launch { model.poll() }
+            runCurrent()
+
+            assertEquals(2, hubs.calls.count { it == "plan" })
+            assertEquals(drawn, model.state.value.plan.data)
+            assertFalse(model.state.value.planUnsupported)
+        }
+
+    @Test
+    fun `a pull asks for the plan again`() =
+        runTest {
+            hubs.plan = { throw failure(HubErrorKind.NOT_FOUND) }
+            val model = model()
+            model.refresh()
+            advanceUntilIdle()
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(1, hubs.calls.count { it == "plan" })
+
+            model.pull()
+            advanceUntilIdle()
+
+            assertEquals(2, hubs.calls.count { it == "plan" })
+        }
+
+    @Test
+    fun `a pull during a round that skipped the plan still asks for it`() =
+        runTest {
+            hubs.plan = { throw failure(HubErrorKind.NOT_FOUND) }
+            val model = model()
+            model.refresh()
+            advanceUntilIdle()
+            val sensors = CompletableDeferred<List<Sensor>>()
+            hubs.sensors = { sensors.await() }
+            model.refresh()
+            runCurrent()
+
+            model.pull()
+            runCurrent()
+            sensors.complete(emptyList())
+            advanceUntilIdle()
+
+            assertEquals(2, hubs.calls.count { it == "plan" })
+            assertFalse(model.state.value.refreshing)
+        }
+
+    @Test
+    fun `a plan that fails to be read keeps the last one`() =
+        runTest {
+            hubs.plan = { drawn }
+            val model = model()
+            model.refresh()
+            advanceUntilIdle()
+            hubs.plan = { throw failure(HubErrorKind.OFFLINE) }
+
+            model.refresh()
+            advanceUntilIdle()
+
+            assertEquals(Section(drawn, clock.now, HubErrorKind.OFFLINE), model.state.value.plan)
+            assertFalse(model.state.value.planUnsupported)
         }
 }
