@@ -5,6 +5,7 @@ import io.github.dgproman.pihome.hub.PlanArea
 import io.github.dgproman.pihome.hub.PlanPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -186,5 +187,46 @@ class PlanDraftTest {
         val tiny = PlanDraft.of(HousePlan(0, 1, 1, emptyList(), listOf(PlanPlace(PlanPlace.RELAY, "porch", 0.5, 0.5))))
         assertEquals(null, tiny.nearestFree(0.5, 0.5))
         assertEquals(2, tiny.placeNear(lamp, 0.5, 0.5).places.size)
+    }
+
+    @Test
+    fun `a grid grows and shrinks at the right and bottom, and places keep their spot`() {
+        val grown = draft.setGrid(32, 24)!!
+        assertEquals(listOf(kitchen, sauna), grown.toPlan().areas)
+        assertEquals(PlanPlace(PlanPlace.RELAY, "porch", 0.125, 0.125), grown.place(porch))
+        assertEquals(PlanPlace(PlanPlace.SENSOR, "yard", 0.25, 0.25), grown.place(PlaceKey(PlanPlace.SENSOR, "yard")))
+        assertEquals(0.05, grown.place(PlaceKey("lamp", "x"))!!.y, 1e-9)
+
+        // The sauna ends at column 10; the yard sensor is 8 columns across and 6 rows down.
+        val shrunk = draft.setGrid(10, 7)!!
+        assertEquals(4.0 / 10, shrunk.place(porch)!!.x, 1e-9)
+        assertEquals(6.0 / 7, shrunk.place(PlaceKey(PlanPlace.SENSOR, "yard"))!!.y, 1e-9)
+        assertEquals(draft, draft.setGrid(16, 12))
+        assertEquals(draft, draft.setGrid(10, 7)!!.setGrid(16, 12))
+        assertFalse(draft.setGrid(11, 9)!!.setGrid(16, 12)!!.dirty)
+        assertEquals(draft, draft.setGrid(25, 30)!!.setGrid(16, 12))
+    }
+
+    @Test
+    fun `a grid is not shrunk past an area or a place, nor beyond the hub's bounds`() {
+        assertNull(draft.setGrid(9, 12))
+        assertNull(draft.setGrid(16, 3))
+        assertNull(PlanDraft.of(base.copy(areas = emptyList())).setGrid(7, 12))
+        assertNull(PlanDraft.of(base.copy(areas = emptyList())).setGrid(16, 5))
+        // On the edge is still on the plan.
+        assertEquals(8, PlanDraft.of(base.copy(areas = emptyList())).setGrid(8, 6)!!.columns)
+        val edge = PlanDraft.of(HousePlan(1, 25, 12, emptyList(), listOf(PlanPlace(PlanPlace.RELAY, "e", 7.0 / 25, 0.5))))
+        assertEquals(
+            1.0,
+            edge
+                .setGrid(7, 12)!!
+                .places
+                .single()
+                .x,
+            0.0,
+        )
+        assertNull(draft.setGrid(65, 12))
+        assertNull(PlanDraft.of(base.copy(areas = emptyList(), places = emptyList())).setGrid(3, 4))
+        assertEquals(4, PlanDraft.of(base.copy(areas = emptyList(), places = emptyList())).setGrid(4, 4)!!.rows)
     }
 }

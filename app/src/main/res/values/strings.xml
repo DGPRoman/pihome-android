@@ -177,6 +177,21 @@
         <item quantity="other">%d places are for relays or sensors the hub no longer has.</item>
     </plurals>
     <string name="plan_remove_missing">Take them off the plan</string>
+    <string name="plan_more">More</string>
+    <!-- How many columns and rows the plan has -->
+    <string name="plan_size">Plan size</string>
+    <string name="plan_more_columns">More columns</string>
+    <string name="plan_fewer_columns">Fewer columns</string>
+    <string name="plan_more_rows">More rows</string>
+    <string name="plan_fewer_rows">Fewer rows</string>
+    <plurals name="plan_columns">
+        <item quantity="one">%d column</item>
+        <item quantity="other">%d columns</item>
+    </plurals>
+    <plurals name="plan_rows">
+        <item quantity="one">%d row</item>
+        <item quantity="other">%d rows</item>
+    </plurals>
     <!-- An area's kind and name -->
     <string name="area_kind">Kind</string>
     <string name="area_label">Name</string>
