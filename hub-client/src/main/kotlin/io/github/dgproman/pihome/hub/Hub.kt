@@ -144,6 +144,19 @@ interface Hub {
 
     suspend fun rules(): List<AutomationRule>
 
+    /** The house plan. [HubErrorKind.NOT_FOUND] from a hub too old to keep one. */
+    suspend fun plan(): HousePlan = throw HubException(HubErrorKind.NOT_FOUND, "no house plan on this hub")
+
+    /**
+     * Replace the whole plan with [plan], made over the revision it names, and
+     * return it as the hub saved it.
+     *
+     * [HubErrorKind.CONFLICT] when the plan changed since that revision was read,
+     * and nothing was saved. [HubErrorKind.FORBIDDEN] for a viewer, and
+     * [HubErrorKind.NOT_FOUND] from a hub too old to keep a plan.
+     */
+    suspend fun setPlan(plan: HousePlan): HousePlan = throw HubException(HubErrorKind.NOT_FOUND, "no house plan on this hub")
+
     /** Every account. Admins only, by session only. */
     suspend fun accounts(): List<Account>
 

@@ -8,6 +8,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Cookie
 import okhttp3.OkHttpClient
@@ -176,6 +177,15 @@ class HubClient internal constructor(
     override suspend fun rules(): List<AutomationRule> =
         read(listOf("v1", "automation", "rules")) { it.decode(RuleList.serializer()).rules }
 
+    override suspend fun plan(): HousePlan = read(PLAN) { it.decode(HousePlan.serializer()) }
+
+    override suspend fun setPlan(plan: HousePlan): HousePlan =
+        guarded {
+            // Encoded in here, so that a NaN is a fault in this client like any other.
+            val body = HubJson.encodeToJsonElement(HousePlan.serializer(), plan).jsonObject
+            write(Method.PUT, PLAN, body) { it.decode(HousePlan.serializer()) }
+        }
+
     override suspend fun accounts(): List<Account> = read(USERS) { it.decode(AccountList.serializer()).users }
 
     override suspend fun createAccount(
@@ -270,6 +280,7 @@ class HubClient internal constructor(
         val RELAYS = listOf("v1", "relays")
         val USERS = listOf("v1", "users")
         val EVENTS = listOf("v1", "events")
+        val PLAN = listOf("v1", "plan")
         const val INVITATION = "invitation"
         const val AUTOMATIC = "automatic"
         const val LIMIT = "limit"
