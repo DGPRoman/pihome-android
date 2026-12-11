@@ -124,4 +124,31 @@ class PlanGeometryTest {
 
         assertEquals(spots, resolveOverlaps(spots, 144f, 1080f, 810f))
     }
+
+    private val drawn =
+        listOf(
+            DraftArea(0, "room", "Hall", 0, 0, 8, 6),
+            DraftArea(1, "kitchen", "Kitchen", 2, 2, 4, 4),
+            DraftArea(2, "other", "Closet", 10, 0, 1, 1),
+        )
+
+    @Test
+    fun `a touch takes the chosen area's corner, else the area on top, else nothing`() {
+        val cell = 20f
+        // By the kitchen's bottom right corner, inside it.
+        val corner = Point(118f, 118f)
+        assertEquals(Hit.Handle(1), hitTest(drawn, 1, corner, cell, handlePx = 48f))
+        assertEquals(Hit.Area(1), hitTest(drawn, null, corner, cell, handlePx = 48f))
+        assertEquals(Hit.Area(1), hitTest(drawn, 0, corner, cell, handlePx = 48f))
+        assertEquals(Hit.Area(1), hitTest(drawn, 0, Point(50f, 50f), cell, handlePx = 48f))
+        assertEquals(Hit.Area(0), hitTest(drawn, null, Point(10f, 10f), cell, handlePx = 48f))
+        assertEquals(Hit.Nothing, hitTest(drawn, null, Point(300f, 200f), cell, handlePx = 48f))
+        assertEquals(Hit.Nothing, hitTest(drawn, 1, corner, 0f, handlePx = 48f))
+    }
+
+    @Test
+    fun `an area one cell wide can be taken by its middle when chosen`() {
+        assertEquals(Hit.Area(2), hitTest(drawn, 2, Point(210f, 10f), 20f, handlePx = 48f))
+        assertEquals(Hit.Handle(2), hitTest(drawn, 2, Point(219f, 19f), 20f, handlePx = 48f))
+    }
 }

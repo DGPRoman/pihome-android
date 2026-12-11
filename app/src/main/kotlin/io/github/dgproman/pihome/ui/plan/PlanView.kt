@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +62,8 @@ internal fun PlanBody(
     onAllOff: () -> Unit,
     onRetry: () -> Unit,
     onSettings: (String) -> Unit,
+    /** Open the editor, for one who may change the house. */
+    onDraw: (() -> Unit)? = null,
 ) {
     val rows = house.relays.data.orEmpty()
     val sensors = house.sensors.data.orEmpty()
@@ -70,10 +73,15 @@ internal fun PlanBody(
         section = house.plan,
         loading = R.string.plan_loading,
         empty = R.string.plan_empty,
-        isEmpty = { it.areas.isEmpty() && it.places.isEmpty() },
+        isEmpty = { onDraw == null && it.isEmpty() },
         onRetry = onRetry,
         action = { AllOffButton(house.relays.data, house.allOff, mayChange, onAllOff) },
     ) { plan ->
+        if (onDraw != null && plan.isEmpty()) {
+            Note(stringResource(R.string.plan_empty))
+            Button(onClick = onDraw) { Text(stringResource(R.string.plan_draw)) }
+            return@HouseSection
+        }
         val markers = markersOf(plan, rows, sensors)
         RelayNotes(house.allOff, mayChange)
         // The plan has no room for why a press failed, so it is said above it.
@@ -195,6 +203,8 @@ private fun AreaLabel(
         }
     }
 }
+
+private fun HousePlan.isEmpty() = areas.isEmpty() && places.isEmpty()
 
 private fun PlanArea.topLeft(cell: Float) = Offset(x * cell, y * cell)
 

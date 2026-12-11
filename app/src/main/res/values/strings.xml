@@ -133,6 +133,55 @@
     <!-- Relays and sensors the plan does not place, under it -->
     <string name="plan_not_on_plan">Not on the plan</string>
 
+    <!-- Drawing the plan -->
+    <string name="plan_edit">Edit the plan</string>
+    <string name="plan_draw">Draw the plan</string>
+    <string name="plan_editor_title">House plan</string>
+    <string name="plan_save">Save</string>
+    <string name="plan_saving">Saving…</string>
+    <string name="plan_undo">Undo</string>
+    <string name="plan_add_area">Add an area</string>
+    <string name="plan_rename">Rename</string>
+    <string name="plan_delete_area">Delete</string>
+    <string name="plan_resize">Size</string>
+    <!-- Buttons, and actions for a screen reader, that move the chosen area one cell -->
+    <string name="plan_move_left">Move left</string>
+    <string name="plan_move_right">Move right</string>
+    <string name="plan_move_up">Move up</string>
+    <string name="plan_move_down">Move down</string>
+    <string name="plan_wider">Wider</string>
+    <string name="plan_narrower">Narrower</string>
+    <string name="plan_taller">Taller</string>
+    <string name="plan_shorter">Shorter</string>
+    <!-- An area to a screen reader. %1$s is its name, such as Kitchen; %2$s its kind, such as Room -->
+    <string name="plan_area_description">%1$s, %2$s</string>
+    <string name="plan_discard_title">Discard your changes?</string>
+    <string name="plan_discard">Discard</string>
+    <string name="plan_keep_editing">Keep editing</string>
+    <string name="plan_conflict_title">The plan was changed elsewhere</string>
+    <string name="plan_conflict">Somebody saved the plan after you opened it. Load their plan, or save yours over it.</string>
+    <string name="plan_reload">Load their plan</string>
+    <string name="plan_save_anyway">Save mine anyway</string>
+    <string name="plan_refused">The hub did not accept this plan.</string>
+    <string name="plan_unsupported">The hub does not keep a plan. It needs updating first.</string>
+    <string name="plan_forbidden">Your account may not change the plan.</string>
+    <string name="plan_not_saved">The plan was not saved.</string>
+    <string name="plan_maybe_saved">No usable answer came back, so the plan may have been saved. Checking needs the hub to answer.</string>
+    <!-- An area's kind and name -->
+    <string name="area_kind">Kind</string>
+    <string name="area_label">Name</string>
+    <string name="area_room">Room</string>
+    <string name="area_kitchen">Kitchen</string>
+    <string name="area_bedroom">Bedroom</string>
+    <string name="area_bathroom">Bathroom</string>
+    <string name="area_hall">Hall</string>
+    <string name="area_garage">Garage</string>
+    <string name="area_yard">Yard</string>
+    <string name="area_terrace">Terrace</string>
+    <string name="area_garden">Garden</string>
+    <string name="area_other">Other</string>
+    <string name="cancel">Cancel</string>
+
     <!-- The house: sensors -->
     <string name="sensors_title">Sensors</string>
     <string name="sensors_loading">Reading the sensors…</string>
