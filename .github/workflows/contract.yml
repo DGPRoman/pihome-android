@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HUB_REF: 27efadd981b8f5d1fbd39121ce5f0861b905cd77
+  HUB_REF: 07bc7335b26e6d218d9c71fdaeed51ccb7b36e6b
 
 jobs:
   contract:
