@@ -107,6 +107,15 @@ class PlanEditorTest(
 
     private val drawn get() = (model.state.value as Editor.Editing).draft
 
+    private fun stepper(
+        @StringRes id: Int,
+    ) = compose.onNode(hasContentDescription(text(id)) and hasClickAction() and hasAnyAncestor(isDialog()))
+
+    private fun openSize() {
+        compose.onNodeWithContentDescription(text(R.string.plan_more)).performClick()
+        compose.onNode(hasText(text(R.string.plan_size)) and hasClickAction()).performClick()
+    }
+
     private fun SemanticsNodeInteraction.cell(cells: Int): Float = fetchSemanticsNode().size.width.toFloat() / cells
 
     private fun SemanticsNodeInteraction.customAction(
@@ -364,6 +373,48 @@ class PlanEditorTest(
         assertNull(drawn.place(porch))
     }
 
+    @Test
+    fun `the plan's size steps by a cell, never past an area, and cancelling keeps it`() {
+        show()
+        openSize()
+        repeat(10) { stepper(R.string.plan_fewer_columns).performClick() }
+        // The kitchen is six columns wide.
+        stepper(R.string.plan_fewer_columns).assertIsNotEnabled()
+        compose
+            .onNode(hasText(compose.activity.resources.getQuantityString(R.plurals.plan_columns, 6, 6)) and hasAnyAncestor(isDialog()))
+            .assertExists()
+        stepper(R.string.plan_more_rows).performClick()
+        inDialog(R.string.dismiss).performClick()
+        assertEquals(6 to 13, drawn.columns to drawn.rows)
+
+        openSize()
+        stepper(R.string.plan_more_columns).performClick()
+        inDialog(R.string.cancel).performClick()
+        assertEquals(6 to 13, drawn.columns to drawn.rows)
+
+        compose.onNodeWithContentDescription(text(R.string.plan_undo)).performClick()
+        assertEquals(16 to 12, drawn.columns to drawn.rows)
+        assertFalse(drawn.dirty)
+    }
+
+    @Test
+    fun `the plan's size stops at the hub's bounds`() {
+        onHub = onHub.copy(columns = 64, rows = 4, areas = emptyList())
+        show()
+        openSize()
+        stepper(R.string.plan_more_columns).assertIsNotEnabled()
+        stepper(R.string.plan_fewer_rows).assertIsNotEnabled()
+        stepper(R.string.plan_fewer_columns).assertIsEnabled()
+        stepper(R.string.plan_more_rows).assertIsEnabled()
+    }
+
+    private fun sizeDialogScrolls() {
+        openSize()
+        stepper(R.string.plan_more_rows).performScrollTo().assertIsDisplayed()
+        inDialog(R.string.dismiss).assertIsDisplayed()
+        inDialog(R.string.cancel).assertIsDisplayed()
+    }
+
     private fun planStaysInItsSpace() {
         onHub = onHub.copy(areas = listOf(PlanArea("yard", "Yard", 0, 0, 16, 12), kitchen))
         show()
@@ -376,21 +427,24 @@ class PlanEditorTest(
     }
 
     @Test
-    fun `at twice the text size, on a tablet held sideways, the plan stays in its space`() {
+    fun `at twice the text size, on a tablet held sideways, the plan stays in its space and its size can be set`() {
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
         RuntimeEnvironment.setFontScale(2f)
         planStaysInItsSpace()
+        sizeDialogScrolls()
     }
 
     // Upright only: Robolectric never settles with a text field in a dialog held sideways.
     @Test
-    fun `at twice the text size, upright, the plan stays in its space and the dialog scrolls`() {
+    fun `at twice the text size, upright, the plan stays in its space and the dialogs scroll`() {
         RuntimeEnvironment.setFontScale(2f)
         planStaysInItsSpace()
 
         button(R.string.plan_add_area).performScrollTo().performClick()
         inDialog(R.string.area_other).performScrollTo().assertIsDisplayed()
         inDialog(R.string.dismiss).assertIsDisplayed()
+        inDialog(R.string.cancel).performClick()
+        sizeDialogScrolls()
     }
 
     companion object {

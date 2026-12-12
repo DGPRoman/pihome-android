@@ -168,6 +168,22 @@ data class PlanDraft(
             .minByOrNull { (x, y) -> (x + 0.5 - px).let { it * it } + (y + 0.5 - py).let { it * it } }
     }
 
+    /**
+     * The grid as [columns] by [rows], grown or shrunk at the right and bottom:
+     * areas keep their cells and places their spot. Null when that is out of
+     * bounds or would leave anything off the grid.
+     */
+    fun setGrid(
+        columns: Int,
+        rows: Int,
+    ): PlanDraft? {
+        if (columns !in MIN_SIZE..MAX_SIZE || rows !in MIN_SIZE..MAX_SIZE) return null
+        if (areas.any { it.x + it.width > columns || it.y + it.height > rows }) return null
+        val moved = places.map { it.copy(x = scaled(it.x, this.columns, columns), y = scaled(it.y, this.rows, rows)) }
+        if (moved.any { it.x > 1.0 || it.y > 1.0 }) return null
+        return copy(columns = columns, rows = rows, places = moved)
+    }
+
     private fun at(
         key: PlaceKey,
         column: Int,
@@ -235,6 +251,21 @@ private fun cellOf(
     f: Double,
     cells: Int,
 ): Int = if (f.isNaN()) 0 else (f.coerceIn(0.0, 1.0) * cells).toInt().coerceIn(0, (cells - 1).coerceAtLeast(0))
+
+/**
+ * A fraction of [old] cells as one of [new], at the same spot. Unchanged for the same count;
+ * a cell's middle stays exact and anything else is rounded, so resizing back gives it back.
+ */
+private fun scaled(
+    f: Double,
+    old: Int,
+    new: Int,
+): Double {
+    if (old == new) return f
+    val cell = cellOf(f, old)
+    if (f == (cell + 0.5) / old) return (cell + 0.5) / new
+    return Math.round(f * old / new * 1e9) / 1e9
+}
 
 private fun DraftArea.overlaps(
     x: Int,

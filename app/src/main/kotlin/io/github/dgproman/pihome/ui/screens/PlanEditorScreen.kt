@@ -2,6 +2,7 @@ package io.github.dgproman.pihome.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +50,7 @@ import io.github.dgproman.pihome.ui.plan.EditorCanvas
 import io.github.dgproman.pihome.ui.plan.EditorPanel
 import io.github.dgproman.pihome.ui.plan.GhostLayer
 import io.github.dgproman.pihome.ui.plan.PlanDrop
+import io.github.dgproman.pihome.ui.plan.SizeDialog
 import io.github.dgproman.pihome.ui.plan.Tray
 
 /**
@@ -67,6 +71,7 @@ fun PlanEditorScreen(
     var discarding by rememberSaveable { mutableStateOf(false) }
     // The key of the area being named, or NEW for one being added.
     var naming by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sizing by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = dirty) { discarding = true }
 
     Screen(
@@ -80,6 +85,21 @@ fun PlanEditorScreen(
                 }
                 TextButton(onClick = model::save, enabled = editing.maySave) {
                     Text(stringResource(if (editing.saving) R.string.plan_saving else R.string.plan_save))
+                }
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    IconButton(onClick = { open = true }, enabled = !editing.saving) {
+                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.plan_more))
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.plan_size)) },
+                            onClick = {
+                                open = false
+                                sizing = true
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -131,6 +151,16 @@ fun PlanEditorScreen(
                     onDismiss = close,
                 )
             }
+        }
+        if (sizing) {
+            SizeDialog(
+                editing.draft,
+                onDone = { columns, rows ->
+                    sizing = false
+                    model.edit { it.setGrid(columns, rows) ?: it }
+                },
+                onDismiss = { sizing = false },
+            )
         }
         if (editing.conflict) {
             AlertDialog(

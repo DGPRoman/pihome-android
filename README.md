@@ -15,7 +15,8 @@ home-screen widget and launcher shortcuts. Kotlin and Jetpack Compose.
 > open, and an operator can tell the automation to leave a light alone. An admin adds people and hands them an invitation as a QR code or a link. A Quick
 > Settings tile switches one relay without opening the app, a long press on the app's icon
 > offers All lights, All off and one shortcut per relay, and a home-screen widget shows the
-> relays with their switches and what the sensors last reported. Releases are signed APKs; see
+> relays with their switches and what the sensors last reported. Where the hub keeps a plan of
+> the house, the app shows it, and an operator draws it. Releases are signed APKs; see
 > [Installing](#installing).
 
 ## Installing
@@ -157,10 +158,11 @@ time. Every move is also a button and a screen reader action, and every change c
 undone. Relays and sensors come from a tray under the plan, tapped onto it or held and
 dragged there, and go to the middle of a cell; dragged off the plan, they go back. Places of
 ones the hub no longer reports are kept until somebody takes them off, which is offered only
-once both lists were read. The draft lives in the editor's memory: it survives turning the
-phone, not the app being closed. A save names the revision it was drawn over; when somebody
-else saved since, the editor asks whose plan stays. When the answer to a save is lost, the
-plan is read back and compared rather than sent again.
+once both lists were read. The grid grows or shrinks at its right and bottom, a column or a
+row at a time, and never past an area or a place. The draft lives in the editor's memory: it
+survives turning the phone, not the app being closed. A save names the revision it was drawn
+over; when somebody else saved since, the editor asks whose plan stays. When the answer to a
+save is lost, the plan is read back and compared rather than sent again.
 
 **Every reading has its own age.** A sensor's "last seen" moves with any reading, so it cannot
 say whether a particular one is current. Each reading is judged by its own time against the
@@ -323,7 +325,7 @@ gradle/libs.versions.toml      every dependency version, exact
 | 6     | People and invitations, for an admin                        | #7          | ✅ done      |
 | 7     | Quick Settings tile, home-screen widget, launcher shortcuts | #8, #9, #10 | ✅ done      |
 | 8     | Signed releases                                             | #11         | ✅ done      |
-| 9     | The house as a plan, and drawing it                         |             | in progress |
+| 9     | The house as a plan, and drawing it                         |             | ✅ done      |
 
 ## License
 

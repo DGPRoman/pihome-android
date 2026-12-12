@@ -163,6 +163,24 @@
         <item quantity="other">%d місця належать реле чи сенсорам, яких хаб більше не має.</item>
     </plurals>
     <string name="plan_remove_missing">Зняти їх з плану</string>
+    <string name="plan_more">Більше</string>
+    <string name="plan_size">Розмір плану</string>
+    <string name="plan_more_columns">Більше стовпців</string>
+    <string name="plan_fewer_columns">Менше стовпців</string>
+    <string name="plan_more_rows">Більше рядів</string>
+    <string name="plan_fewer_rows">Менше рядів</string>
+    <plurals name="plan_columns">
+        <item quantity="one">%d стовпець</item>
+        <item quantity="few">%d стовпці</item>
+        <item quantity="many">%d стовпців</item>
+        <item quantity="other">%d стовпця</item>
+    </plurals>
+    <plurals name="plan_rows">
+        <item quantity="one">%d ряд</item>
+        <item quantity="few">%d ряди</item>
+        <item quantity="many">%d рядів</item>
+        <item quantity="other">%d ряду</item>
+    </plurals>
     <string name="area_kind">Вид</string>
     <string name="area_label">Назва</string>
     <string name="area_room">Кімната</string>
