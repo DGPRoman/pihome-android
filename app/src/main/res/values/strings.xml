@@ -167,6 +167,16 @@
     <string name="plan_forbidden">Your account may not change the plan.</string>
     <string name="plan_not_saved">The plan was not saved.</string>
     <string name="plan_maybe_saved">No usable answer came back, so the plan may have been saved. Checking needs the hub to answer.</string>
+    <!-- Relays and sensors, on the plan being drawn -->
+    <string name="plan_unplace">Take off the plan</string>
+    <string name="plan_tray_title">To put on the plan</string>
+    <string name="plan_tray_hint">Tap one to put it on the plan, or hold it and drag it there.</string>
+    <string name="plan_tray_empty">Every relay and sensor is on the plan.</string>
+    <plurals name="plan_missing">
+        <item quantity="one">%d place is for a relay or sensor the hub no longer has.</item>
+        <item quantity="other">%d places are for relays or sensors the hub no longer has.</item>
+    </plurals>
+    <string name="plan_remove_missing">Take them off the plan</string>
     <!-- An area's kind and name -->
     <string name="area_kind">Kind</string>
     <string name="area_label">Name</string>

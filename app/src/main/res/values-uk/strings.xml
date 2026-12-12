@@ -152,6 +152,17 @@
     <string name="plan_forbidden">Ваш акаунт не може змінювати план.</string>
     <string name="plan_not_saved">План не збережено.</string>
     <string name="plan_maybe_saved">Зрозумілої відповіді не прийшло, тож план, можливо, збережено. Щоб перевірити, хаб має відповісти.</string>
+    <string name="plan_unplace">Зняти з плану</string>
+    <string name="plan_tray_title">Поставити на план</string>
+    <string name="plan_tray_hint">Торкніться, щоб поставити на план, або втримайте й перетягніть.</string>
+    <string name="plan_tray_empty">Усі реле й сенсори вже на плані.</string>
+    <plurals name="plan_missing">
+        <item quantity="one">%d місце належить реле чи сенсору, якого хаб більше не має.</item>
+        <item quantity="few">%d місця належать реле чи сенсорам, яких хаб більше не має.</item>
+        <item quantity="many">%d місць належать реле чи сенсорам, яких хаб більше не має.</item>
+        <item quantity="other">%d місця належать реле чи сенсорам, яких хаб більше не має.</item>
+    </plurals>
+    <string name="plan_remove_missing">Зняти їх з плану</string>
     <string name="area_kind">Вид</string>
     <string name="area_label">Назва</string>
     <string name="area_room">Кімната</string>

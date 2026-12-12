@@ -154,10 +154,13 @@ out from the top left in either layout direction: a picture of the house is not 
 **The plan is drawn by hand, and saved whole.** An admin or an operator draws areas on the
 grid: a tap chooses one, a drag moves it or, by its corner, resizes it, a whole cell at a
 time. Every move is also a button and a screen reader action, and every change can be
-undone. The draft lives in the editor's memory: it survives turning the phone, not the app
-being closed. A save names the revision it was drawn over; when somebody else saved since,
-the editor asks whose plan stays. When the answer to a save is lost, the plan is read back
-and compared rather than sent again.
+undone. Relays and sensors come from a tray under the plan, tapped onto it or held and
+dragged there, and go to the middle of a cell; dragged off the plan, they go back. Places of
+ones the hub no longer reports are kept until somebody takes them off, which is offered only
+once both lists were read. The draft lives in the editor's memory: it survives turning the
+phone, not the app being closed. A save names the revision it was drawn over; when somebody
+else saved since, the editor asks whose plan stays. When the answer to a save is lost, the
+plan is read back and compared rather than sent again.
 
 **Every reading has its own age.** A sensor's "last seen" moves with any reading, so it cannot
 say whether a particular one is current. Each reading is judged by its own time against the
@@ -286,7 +289,7 @@ app/                           the Android application
     │   │       ├── connect/       what the connecting screens share
     │   │       ├── house/         relays, sensors, devices and rules on screen
     │   │       ├── people/        accounts, adding a person, and the invitation on screen
-    │   │       ├── plan/          the house plan on screen: areas and markers, and the editor's canvas
+    │   │       ├── plan/          the house plan on screen: areas and markers, the editor's canvas and tray
     │   │       ├── screens/       one file per screen
     │   │       └── theme/         colours from the web client's tokens
     │   └── res/                   strings in two languages, icons, backup rules

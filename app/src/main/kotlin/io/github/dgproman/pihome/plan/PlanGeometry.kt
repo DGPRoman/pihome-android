@@ -182,6 +182,11 @@ sealed interface Hit {
         val key: Int,
     ) : Hit
 
+    /** A relay or a sensor's circle. */
+    data class Place(
+        val key: PlaceKey,
+    ) : Hit
+
     data class Area(
         val key: Int,
     ) : Hit
@@ -191,9 +196,10 @@ sealed interface Hit {
 
 /**
  * What [point], in pixels from the plan's top left, lands on: the chosen area's
- * handle, else the area drawn on top there, else nothing. The handle reaches
- * [handlePx] around the bottom right corner, and no more than half a cell, so a
- * small area can still be taken by its middle.
+ * handle, else the nearest of the [markers] whose circle of [radiusPx] it is in,
+ * the last, drawn on top, of two as near, else the area drawn on top there, else
+ * nothing. The handle reaches [handlePx] around the bottom right corner, and no
+ * more than half a cell, so a small area can still be taken by its middle.
  */
 fun hitTest(
     areas: List<DraftArea>,
@@ -201,6 +207,8 @@ fun hitTest(
     point: Point,
     cellPx: Float,
     handlePx: Float,
+    markers: Map<PlaceKey, Point> = emptyMap(),
+    radiusPx: Float = 0f,
 ): Hit {
     if (!(cellPx > 0f) || point.x.isNaN() || point.y.isNaN()) return Hit.Nothing
     val chosen = selected?.let { key -> areas.find { it.key == key } }
@@ -208,6 +216,12 @@ fun hitTest(
         val corner = Point((chosen.x + chosen.width) * cellPx, (chosen.y + chosen.height) * cellPx)
         if (hypot(point.x - corner.x, point.y - corner.y) <= min(handlePx, cellPx / 2)) return Hit.Handle(chosen.key)
     }
+    markers.entries
+        .reversed()
+        .map { (key, at) -> key to hypot(point.x - at.x, point.y - at.y) }
+        .filter { it.second <= radiusPx }
+        .minByOrNull { it.second }
+        ?.let { return Hit.Place(it.first) }
     val cx = point.x / cellPx
     val cy = point.y / cellPx
     val top = areas.lastOrNull { cx >= it.x && cx < it.x + it.width && cy >= it.y && cy < it.y + it.height }

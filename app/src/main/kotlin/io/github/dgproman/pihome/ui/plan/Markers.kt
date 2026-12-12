@@ -210,7 +210,7 @@ private class Seen(
 
 /** A circle in a 48dp box, with a name and a line or two under it, or over it near the bottom of the plan. */
 @Composable
-private fun MarkerLayout(
+internal fun MarkerLayout(
     label: String,
     lines: List<String>,
     labelAbove: Boolean,
@@ -261,7 +261,10 @@ internal fun Modifier.circleAt(
         }
     }
 
-private val CIRCLE = 32.dp
+internal val CIRCLE = 32.dp
+
+/** Markers below this fraction of the plan's height carry their name above them. */
+internal const val BOTTOM = 0.85
 
 /** The smallest a marker is to a finger. Also the distance markers are kept apart on the view. */
 internal val TARGET = 48.dp
