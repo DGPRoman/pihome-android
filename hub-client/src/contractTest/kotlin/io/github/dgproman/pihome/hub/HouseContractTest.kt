@@ -107,6 +107,33 @@ class HouseContractTest {
         }
 
     @Test
+    fun `the plan is saved whole, and a write over a stale revision is refused`() =
+        runTest {
+            val client = hub.signIn()
+            val before = client.plan()
+
+            val drawn =
+                before.copy(
+                    areas = listOf(PlanArea("yard", "Yard", x = 0, y = 0, width = 4, height = 3)),
+                    places =
+                        listOf(
+                            PlanPlace(PlanPlace.RELAY, "porch-light", x = 0.25, y = 0.5),
+                            PlanPlace(PlanPlace.SENSOR, "porch-motion", x = 0.75, y = 0.5),
+                        ),
+                )
+            val saved = client.setPlan(drawn)
+            assertTrue(saved.revision > before.revision)
+            assertEquals(drawn.copy(revision = saved.revision), saved)
+            assertEquals(saved, client.plan())
+
+            val failure = assertFailsWith<HubException> { client.setPlan(drawn) }
+            assertEquals(HubErrorKind.CONFLICT, failure.kind)
+            assertEquals(saved, client.plan())
+
+            client.logOut()
+        }
+
+    @Test
     fun `a device that has not announced itself is listed with nothing known about it`() =
         runTest {
             val client = hub.signIn()

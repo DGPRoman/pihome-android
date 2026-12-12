@@ -123,6 +123,16 @@
     <string name="all_off">All off</string>
     <string name="all_off_unconfirmed">No usable answer came back, so the relays may already be off. Checking with the hub.</string>
 
+    <!-- The house as a plan -->
+    <!-- What the buttons that switch the house screen between its two views say to a screen reader -->
+    <string name="house_show_plan">Show the plan</string>
+    <string name="house_show_list">Show the list</string>
+    <string name="plan_title">Plan</string>
+    <string name="plan_loading">Reading the plan…</string>
+    <string name="plan_empty">Nothing is on the plan yet.</string>
+    <!-- Relays and sensors the plan does not place, under it -->
+    <string name="plan_not_on_plan">Not on the plan</string>
+
     <!-- The house: sensors -->
     <string name="sensors_title">Sensors</string>
     <string name="sensors_loading">Reading the sensors…</string>

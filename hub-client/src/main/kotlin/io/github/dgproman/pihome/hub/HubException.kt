@@ -44,7 +44,8 @@ enum class HubErrorKind {
 
     /**
      * Refused because of something already there: a name another account has,
-     * or an account that is disabled and so cannot be invited.
+     * an account that is disabled and so cannot be invited, or a house plan
+     * changed by somebody else since it was read.
      */
     CONFLICT,
 

@@ -2,9 +2,15 @@ package io.github.dgproman.pihome.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +24,12 @@ import io.github.dgproman.pihome.FakeLocalNetwork
 import io.github.dgproman.pihome.FakeShortcutShelf
 import io.github.dgproman.pihome.FakeTileChoices
 import io.github.dgproman.pihome.TestClock
+import io.github.dgproman.pihome.house.HouseView
+import io.github.dgproman.pihome.house.HouseViewChoice
+import io.github.dgproman.pihome.house.MemoryHouseViewChoices
+import io.github.dgproman.pihome.hub.HousePlan
+import io.github.dgproman.pihome.hub.PlanArea
+import io.github.dgproman.pihome.hub.PlanPlace
 import io.github.dgproman.pihome.hub.Relay
 import io.github.dgproman.pihome.session.FakeCipher
 import io.github.dgproman.pihome.session.HOME
@@ -55,6 +67,9 @@ data class Words(
     val back: String,
     val ended: String,
     val ok: String,
+    val relays: String,
+    val showPlan: String,
+    val showList: String,
 )
 
 private val ENGLISH =
@@ -69,6 +84,9 @@ private val ENGLISH =
         back = "Back",
         ended = "Your session has ended",
         ok = "OK",
+        relays = "Relays",
+        showPlan = "Show the plan",
+        showList = "Show the list",
     )
 
 private val UKRAINIAN =
@@ -83,6 +101,9 @@ private val UKRAINIAN =
         back = "Назад",
         ended = "Сеанс завершено",
         ok = "Зрозуміло",
+        relays = "Реле",
+        showPlan = "Показати план",
+        showList = "Показати список",
     )
 
 /** Sets the device configuration before the activity under test is made. */
@@ -128,14 +149,29 @@ class ShellTest(
         scope.cancel()
     }
 
+    private val houseViews = MemoryHouseViewChoices()
+
+    /** Bumped to throw away everything the screens remember, as a new process would. */
+    private var generation by mutableIntStateOf(0)
+
     private fun show() {
         val graph =
-            AppGraph(store, scope, hubs, FakeLocalNetwork(), TestClock(), FakeTileChoices(), FakeLightsChoices(), shortcutShelf = shelf)
+            AppGraph(
+                store,
+                scope,
+                hubs,
+                FakeLocalNetwork(),
+                TestClock(),
+                FakeTileChoices(),
+                FakeLightsChoices(),
+                shortcutShelf = shelf,
+                houseViews = houseViews,
+            )
         var surface = Color.Unspecified
         compose.setContent {
             PihomeTheme {
                 surface = MaterialTheme.colorScheme.surface
-                PihomeApp(graph, version = "0.1.0")
+                key(generation) { PihomeApp(graph, version = "0.1.0") }
             }
         }
         compose.waitForIdle()
@@ -221,6 +257,53 @@ class ShellTest(
 
         compose.onNodeWithText(words.ok).performClick()
         waitFor(words.notConnected)
+    }
+
+    private val drawn =
+        HousePlan(1, 16, 12, listOf(PlanArea("room", "Kitchen", 0, 0, 6, 4)), listOf(PlanPlace(PlanPlace.RELAY, "porch", 0.5, 0.5)))
+
+    private fun houseWithAPlan() {
+        hubs.relays = { listOf(Relay("porch", "Porch light", on = false)) }
+        hubs.plan = { drawn }
+        runBlocking { store.save(HOME) }
+    }
+
+    private fun showsTheList() {
+        waitFor(words.relays)
+        compose.onAllNodes(hasText(words.relays)).assertCountEquals(1)
+    }
+
+    @Test
+    fun `a new install shows the house as a list, and offers the plan`() {
+        houseWithAPlan()
+        show()
+
+        showsTheList()
+        compose.waitUntilAtLeastOneExists(hasContentDescription(words.showPlan), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun `the plan, once chosen, is what the house opens on`() {
+        houseWithAPlan()
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription(words.showPlan), timeoutMillis = 5_000)
+
+        compose.onNodeWithContentDescription(words.showPlan).performClick()
+        waitFor("Kitchen")
+        compose.runOnUiThread { generation++ }
+
+        waitFor("Kitchen")
+        compose.onNodeWithContentDescription(words.showList).assertIsDisplayed()
+        compose.onAllNodes(hasText(words.relays)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the plan chosen on another hub is the list on this one`() {
+        houseWithAPlan()
+        runBlocking { houseViews.choose(HouseViewChoice("http://192.168.1.21:5002", HouseView.PLAN)) }
+        show()
+
+        showsTheList()
     }
 
     companion object {
