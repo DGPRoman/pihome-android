@@ -120,6 +120,52 @@
     <string name="plan_empty">На плані ще нічого немає.</string>
     <string name="plan_not_on_plan">Не на плані</string>
 
+    <!-- Drawing the plan -->
+    <string name="plan_edit">Редагувати план</string>
+    <string name="plan_draw">Намалювати план</string>
+    <string name="plan_editor_title">План будинку</string>
+    <string name="plan_save">Зберегти</string>
+    <string name="plan_saving">Зберігаю…</string>
+    <string name="plan_undo">Скасувати дію</string>
+    <string name="plan_add_area">Додати зону</string>
+    <string name="plan_rename">Перейменувати</string>
+    <string name="plan_delete_area">Видалити</string>
+    <string name="plan_resize">Розмір</string>
+    <string name="plan_move_left">Посунути ліворуч</string>
+    <string name="plan_move_right">Посунути праворуч</string>
+    <string name="plan_move_up">Посунути вгору</string>
+    <string name="plan_move_down">Посунути вниз</string>
+    <string name="plan_wider">Ширше</string>
+    <string name="plan_narrower">Вужче</string>
+    <string name="plan_taller">Вище</string>
+    <string name="plan_shorter">Нижче</string>
+    <string name="plan_area_description">%1$s, %2$s</string>
+    <string name="plan_discard_title">Відкинути зміни?</string>
+    <string name="plan_discard">Відкинути</string>
+    <string name="plan_keep_editing">Редагувати далі</string>
+    <string name="plan_conflict_title">План змінили деінде</string>
+    <string name="plan_conflict">Хтось зберіг план, після того як ви його відкрили. Завантажте їхній план або збережіть свій поверх нього.</string>
+    <string name="plan_reload">Завантажити їхній</string>
+    <string name="plan_save_anyway">Однаково зберегти мій</string>
+    <string name="plan_refused">Хаб не прийняв цей план.</string>
+    <string name="plan_unsupported">Хаб не зберігає план. Спершу його треба оновити.</string>
+    <string name="plan_forbidden">Ваш акаунт не може змінювати план.</string>
+    <string name="plan_not_saved">План не збережено.</string>
+    <string name="plan_maybe_saved">Зрозумілої відповіді не прийшло, тож план, можливо, збережено. Щоб перевірити, хаб має відповісти.</string>
+    <string name="area_kind">Вид</string>
+    <string name="area_label">Назва</string>
+    <string name="area_room">Кімната</string>
+    <string name="area_kitchen">Кухня</string>
+    <string name="area_bedroom">Спальня</string>
+    <string name="area_bathroom">Ванна</string>
+    <string name="area_hall">Коридор</string>
+    <string name="area_garage">Гараж</string>
+    <string name="area_yard">Двір</string>
+    <string name="area_terrace">Тераса</string>
+    <string name="area_garden">Сад</string>
+    <string name="area_other">Інше</string>
+    <string name="cancel">Скасувати</string>
+
     <!-- The house: sensors -->
     <string name="sensors_title">Датчики</string>
     <string name="sensors_loading">Читаю датчики…</string>

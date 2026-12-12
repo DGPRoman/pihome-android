@@ -58,3 +58,7 @@ data object TileSettings : NavKey
 /** Signed in: which relays the All lights shortcut switches. */
 @Serializable
 data object LightsSettings : NavKey
+
+/** Signed in, as one who may change the house: drawing the house plan. */
+@Serializable
+data object PlanEditor : NavKey

@@ -174,3 +174,42 @@ fun labelGroups(areas: List<PlanArea>): Set<Int> =
         .values
         .map { group -> group.maxBy { areas[it].width * areas[it].height } }
         .toSet()
+
+/** What a touch on the plan being drawn lands on. */
+sealed interface Hit {
+    /** The corner of the chosen area that resizes it. */
+    data class Handle(
+        val key: Int,
+    ) : Hit
+
+    data class Area(
+        val key: Int,
+    ) : Hit
+
+    data object Nothing : Hit
+}
+
+/**
+ * What [point], in pixels from the plan's top left, lands on: the chosen area's
+ * handle, else the area drawn on top there, else nothing. The handle reaches
+ * [handlePx] around the bottom right corner, and no more than half a cell, so a
+ * small area can still be taken by its middle.
+ */
+fun hitTest(
+    areas: List<DraftArea>,
+    selected: Int?,
+    point: Point,
+    cellPx: Float,
+    handlePx: Float,
+): Hit {
+    if (!(cellPx > 0f) || point.x.isNaN() || point.y.isNaN()) return Hit.Nothing
+    val chosen = selected?.let { key -> areas.find { it.key == key } }
+    if (chosen != null) {
+        val corner = Point((chosen.x + chosen.width) * cellPx, (chosen.y + chosen.height) * cellPx)
+        if (hypot(point.x - corner.x, point.y - corner.y) <= min(handlePx, cellPx / 2)) return Hit.Handle(chosen.key)
+    }
+    val cx = point.x / cellPx
+    val cy = point.y / cellPx
+    val top = areas.lastOrNull { cx >= it.x && cx < it.x + it.width && cy >= it.y && cy < it.y + it.height }
+    return if (top != null) Hit.Area(top.key) else Hit.Nothing
+}

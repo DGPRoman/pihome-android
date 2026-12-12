@@ -72,6 +72,7 @@ class FakeHubs : Hubs {
 
     /** A plan nobody has drawn yet, unless a test draws one. */
     var plan: suspend () -> HousePlan = { HousePlan(0, 16, 12, emptyList(), emptyList()) }
+    var setPlan: suspend (HousePlan) -> HousePlan = { throw failure(HubErrorKind.NOT_FOUND) }
     var accounts: suspend () -> List<Account> = { emptyList() }
     var createAccount: suspend (String, ManagedRole) -> Account = { _, _ -> throw failure(HubErrorKind.CONFLICT) }
     var changeAccount: suspend (String, AccountChange) -> Account = { _, _ -> throw failure(HubErrorKind.NOT_FOUND) }
@@ -195,6 +196,11 @@ class FakeHubs : Hubs {
             override suspend fun plan(): HousePlan {
                 calls += "plan"
                 return this@FakeHubs.plan()
+            }
+
+            override suspend fun setPlan(plan: HousePlan): HousePlan {
+                calls += "set plan ${plan.revision}"
+                return this@FakeHubs.setPlan(plan)
             }
 
             override suspend fun accounts(): List<Account> {

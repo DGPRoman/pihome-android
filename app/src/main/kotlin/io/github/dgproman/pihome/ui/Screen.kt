@@ -40,6 +40,9 @@ import io.github.dgproman.pihome.R
  * Given [onRefresh], pulling the column down asks for it, and [refreshing] shows
  * that it is under way. A gesture only, so a screen that offers it offers the
  * same some other way too.
+ *
+ * Without [scrolls], the content has the whole space below the top bar to
+ * itself, for a screen that lays itself out to fit, such as the plan editor.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +53,7 @@ fun Screen(
     actions: @Composable RowScope.() -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
@@ -83,7 +87,9 @@ fun Screen(
             )
         }
         val frame = Modifier.fillMaxSize().padding(insets)
-        if (onRefresh == null) {
+        if (!scrolls) {
+            Column(frame.padding(16.dp), content = content)
+        } else if (onRefresh == null) {
             Box(frame, contentAlignment = Alignment.TopCenter) { column() }
         } else {
             PullToRefreshBox(refreshing, onRefresh, frame, contentAlignment = Alignment.TopCenter) { column() }

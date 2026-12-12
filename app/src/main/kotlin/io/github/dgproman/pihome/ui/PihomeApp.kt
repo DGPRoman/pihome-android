@@ -39,6 +39,7 @@ import io.github.dgproman.pihome.hub.InputProblem
 import io.github.dgproman.pihome.hub.InvitationLink
 import io.github.dgproman.pihome.people.PeopleViewModel
 import io.github.dgproman.pihome.people.mayManagePeople
+import io.github.dgproman.pihome.plan.PlanEditorViewModel
 import io.github.dgproman.pihome.quick.LightsSettingsViewModel
 import io.github.dgproman.pihome.quick.TileSettingsViewModel
 import io.github.dgproman.pihome.session.Gate
@@ -51,6 +52,7 @@ import io.github.dgproman.pihome.ui.screens.LightsScreen
 import io.github.dgproman.pihome.ui.screens.LogInScreen
 import io.github.dgproman.pihome.ui.screens.PasteInvitationScreen
 import io.github.dgproman.pihome.ui.screens.PeopleScreen
+import io.github.dgproman.pihome.ui.screens.PlanEditorScreen
 import io.github.dgproman.pihome.ui.screens.SessionEndedScreen
 import io.github.dgproman.pihome.ui.screens.TileScreen
 import io.github.dgproman.pihome.ui.screens.WelcomeScreen
@@ -185,6 +187,9 @@ private fun SignedIn(
     LaunchedEffect(saved.session.role) {
         if (!saved.session.role.mayManagePeople) backStack.removeAll { it == People }
     }
+    LaunchedEffect(saved.session.role) {
+        if (!saved.session.role.mayChangeTheHouse) backStack.removeAll { it == PlanEditor }
+    }
     IncomingWhileSignedIn(graph, saved)
     Navigation(backStack) {
         entry<House> {
@@ -227,8 +232,20 @@ private fun SignedIn(
                     onPeople = if (saved.session.role.mayManagePeople) ({ backStack.add(People) }) else null,
                     view = stored,
                     onView = { chosen -> graph.scope.launch { graph.houseViews.choose(HouseViewChoice(saved.address.origin, chosen)) } },
+                    onEdit = if (saved.session.role.mayChangeTheHouse) ({ backStack.add(PlanEditor) }) else null,
                 )
             }
+        }
+        entry<PlanEditor> {
+            val model =
+                viewModel {
+                    PlanEditorViewModel(
+                        hub = graph.hubs.at(saved.address, saved.token),
+                        onRefused = { graph.gate.refused(saved.token) },
+                        onForbidden = { graph.gate.check() },
+                    )
+                }
+            PlanEditorScreen(model, onBack = { backStack.removeLastOrNull() })
         }
         entry<People> {
             val model =

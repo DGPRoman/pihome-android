@@ -1,28 +1,37 @@
 package io.github.dgproman.pihome.ui
 
 import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import io.github.dgproman.pihome.AppGraph
 import io.github.dgproman.pihome.FakeHubs
 import io.github.dgproman.pihome.FakeLightsChoices
 import io.github.dgproman.pihome.FakeLocalNetwork
 import io.github.dgproman.pihome.FakeShortcutShelf
 import io.github.dgproman.pihome.FakeTileChoices
+import io.github.dgproman.pihome.R
 import io.github.dgproman.pihome.TestClock
 import io.github.dgproman.pihome.house.HouseView
 import io.github.dgproman.pihome.house.HouseViewChoice
@@ -31,7 +40,9 @@ import io.github.dgproman.pihome.hub.HousePlan
 import io.github.dgproman.pihome.hub.PlanArea
 import io.github.dgproman.pihome.hub.PlanPlace
 import io.github.dgproman.pihome.hub.Relay
+import io.github.dgproman.pihome.hub.Role
 import io.github.dgproman.pihome.session.FakeCipher
+import io.github.dgproman.pihome.session.Gate
 import io.github.dgproman.pihome.session.HOME
 import io.github.dgproman.pihome.session.SessionStore
 import io.github.dgproman.pihome.session.sessionData
@@ -304,6 +315,70 @@ class ShellTest(
         show()
 
         showsTheList()
+    }
+
+    private fun text(
+        @StringRes id: Int,
+        vararg args: Any,
+    ): String = compose.activity.getString(id, *args)
+
+    private fun openTheEditor(role: Role) {
+        houseWithAPlan()
+        runBlocking {
+            store.save(HOME.copy(session = HOME.session.copy(role = role)))
+            houseViews.choose(HouseViewChoice(HOME.address.origin, HouseView.PLAN))
+        }
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription(text(R.string.plan_edit)), timeoutMillis = 5_000)
+        compose.onNodeWithContentDescription(text(R.string.plan_edit)).performClick()
+        waitFor(text(R.string.plan_editor_title))
+    }
+
+    /** The hub now says this account has [role], and the gate has heard it. */
+    private fun becomes(role: Role) {
+        hubs.readSession = { HOME.session.copy(role = role) }
+        graph.gate.check()
+        // The session is saved off the main thread, so this waits in real time.
+        val until = System.nanoTime() + 5_000_000_000
+        while ((graph.gate.state.value as? Gate.SignedIn)?.saved?.session?.role != role) {
+            check(System.nanoTime() < until) { "the gate never heard of $role" }
+            Thread.sleep(20)
+            compose.waitForIdle()
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `the plan editor stays for an operator, and goes for a viewer`() {
+        openTheEditor(Role.ADMIN)
+
+        becomes(Role.OPERATOR)
+        compose.onNodeWithText(text(R.string.plan_editor_title)).assertIsDisplayed()
+
+        becomes(Role.VIEWER)
+        waitFor("Kitchen")
+        compose.onAllNodes(hasText(text(R.string.plan_editor_title))).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription(text(R.string.plan_edit))).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a plan saved in the editor is the plan the house shows`() {
+        var onHub = drawn
+        hubs.setPlan = { plan -> plan.copy(revision = plan.revision + 1).also { onHub = it } }
+        openTheEditor(Role.OPERATOR)
+        hubs.plan = { onHub }
+
+        val kitchen = text(R.string.plan_area_description, "Kitchen", text(R.string.area_room))
+        compose.waitUntilAtLeastOneExists(hasContentDescription(kitchen), timeoutMillis = 5_000)
+        compose.onNode(hasContentDescription(kitchen)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(hasText(text(R.string.plan_rename)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Pantry")
+        compose.onNode(hasText(text(R.string.dismiss)) and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText(text(R.string.plan_save)) and hasClickAction()).performClick()
+
+        waitFor("Pantry")
+        compose.onNodeWithContentDescription(text(R.string.plan_edit)).assertIsDisplayed()
+        assertEquals("Pantry", onHub.areas[0].label)
     }
 
     companion object {

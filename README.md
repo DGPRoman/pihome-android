@@ -151,6 +151,14 @@ it as cards, with devices and rules as in the list, so the plan never does less 
 list. A sensor pulses only for motion that arrives while the plan is open. The plan is laid
 out from the top left in either layout direction: a picture of the house is not mirrored.
 
+**The plan is drawn by hand, and saved whole.** An admin or an operator draws areas on the
+grid: a tap chooses one, a drag moves it or, by its corner, resizes it, a whole cell at a
+time. Every move is also a button and a screen reader action, and every change can be
+undone. The draft lives in the editor's memory: it survives turning the phone, not the app
+being closed. A save names the revision it was drawn over; when somebody else saved since,
+the editor asks whose plan stays. When the answer to a save is lost, the plan is read back
+and compared rather than sent again.
+
 **Every reading has its own age.** A sensor's "last seen" moves with any reading, so it cannot
 say whether a particular one is current. Each reading is judged by its own time against the
 sensor's window, and one that has no time is neither current nor stale.
@@ -269,7 +277,7 @@ app/                           the Android application
     │   │   ├── connect/           joining, logging in, invitations arriving, the local network
     │   │   ├── house/             the house as the hub reports it: polling, presses, ages
     │   │   ├── people/            accounts and invitations, for an admin, and the QR code
-    │   │   ├── plan/              where things go on the house plan, as plain arithmetic
+    │   │   ├── plan/              where things go on the house plan, as plain arithmetic, and the draft being drawn
     │   │   ├── quick/             the tile and the launcher shortcuts, and what they share with the widget
     │   │   ├── session/           the encrypted session, and the gate above the screens
     │   │   ├── widget/            the home-screen widget: what it keeps, says and draws, and its refresh
@@ -278,7 +286,7 @@ app/                           the Android application
     │   │       ├── connect/       what the connecting screens share
     │   │       ├── house/         relays, sensors, devices and rules on screen
     │   │       ├── people/        accounts, adding a person, and the invitation on screen
-    │   │       ├── plan/          the house plan on screen: areas and markers
+    │   │       ├── plan/          the house plan on screen: areas and markers, and the editor's canvas
     │   │       ├── screens/       one file per screen
     │   │       └── theme/         colours from the web client's tokens
     │   └── res/                   strings in two languages, icons, backup rules

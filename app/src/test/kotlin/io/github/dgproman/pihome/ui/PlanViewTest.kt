@@ -138,6 +138,7 @@ class PlanViewTest(
 
     private val presses = mutableListOf<String>()
     private val views = mutableListOf<HouseView>()
+    private var edits = 0
 
     private fun show(
         house: House,
@@ -153,7 +154,7 @@ class PlanViewTest(
         stored: HouseView = HouseView.PLAN,
         mayChange: Boolean = true,
     ) {
-        val shown = effectiveView(stored, house.plan, house.planUnsupported)
+        val shown = effectiveView(stored, house.plan, house.planUnsupported, mayChange)
         HouseContent(
             house = house,
             mayChange = mayChange,
@@ -167,6 +168,7 @@ class PlanViewTest(
             view = shown.view,
             toggle = shown.toggle,
             onView = { views += it },
+            onEdit = if (mayChange) ({ edits++ }) else null,
         )
     }
 
@@ -355,12 +357,41 @@ class PlanViewTest(
     }
 
     @Test
-    fun `an empty plan shows the list and offers no plan`() {
-        show(everything.copy(plan = Section(plan.copy(areas = emptyList(), places = emptyList()), now)))
+    fun `an empty plan shows a viewer the list and offers no plan`() {
+        show(everything.copy(plan = Section(plan.copy(areas = emptyList(), places = emptyList()), now)), mayChange = false)
 
         seen(text(R.string.relays_title))
         compose.onAllNodes(hasContentDescription(text(R.string.house_show_plan))).assertCountEquals(0)
         compose.onAllNodes(hasContentDescription(text(R.string.house_show_list))).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an empty plan offers one who may change the house to draw it`() {
+        show(everything.copy(plan = Section(plan.copy(areas = emptyList(), places = emptyList()), now)))
+
+        seen(text(R.string.plan_empty))
+        compose.onNode(hasText(text(R.string.plan_draw)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(text(R.string.house_show_list)).assertExists()
+
+        assertEquals(1, edits)
+    }
+
+    @Test
+    fun `the plan offers its editor only to one who may change the house`() {
+        var mayChange by mutableStateOf(true)
+        var stored by mutableStateOf(HouseView.PLAN)
+        compose.setContent { PihomeTheme { Content(everything, stored, mayChange) } }
+        compose.onNodeWithContentDescription(text(R.string.plan_edit)).performClick()
+        assertEquals(1, edits)
+
+        mayChange = false
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription(text(R.string.plan_edit))).assertCountEquals(0)
+
+        mayChange = true
+        stored = HouseView.LIST
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription(text(R.string.plan_edit))).assertCountEquals(0)
     }
 
     @Test

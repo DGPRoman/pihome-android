@@ -64,6 +64,8 @@ fun HouseScreen(
     /** The view the person chose. Shown only where the hub's plan has something on it. */
     view: HouseView = HouseView.LIST,
     onView: (HouseView) -> Unit = {},
+    /** Open the plan editor, for one who may change the house; null for anybody else. */
+    onEdit: (() -> Unit)? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, lifecycle) {
@@ -76,7 +78,7 @@ fun HouseScreen(
     }
     val house by model.state.collectAsStateWithLifecycle()
     val update = updates?.state?.collectAsStateWithLifecycle()?.value ?: UpdateState.None
-    val shown = effectiveView(view, house.plan, house.planUnsupported)
+    val shown = effectiveView(view, house.plan, house.planUnsupported, mayChange)
     HouseContent(
         house = house,
         mayChange = mayChange,
@@ -95,6 +97,7 @@ fun HouseScreen(
         view = shown.view,
         toggle = shown.toggle,
         onView = onView,
+        onEdit = onEdit,
     )
 }
 
@@ -122,6 +125,7 @@ fun HouseContent(
     view: HouseView = HouseView.LIST,
     toggle: Boolean = false,
     onView: (HouseView) -> Unit = {},
+    onEdit: (() -> Unit)? = null,
 ) {
     // The relay whose settings are open, from either view.
     var settings by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,6 +138,11 @@ fun HouseContent(
     Screen(
         title = stringResource(R.string.house_title),
         actions = {
+            if (view == HouseView.PLAN && onEdit != null) {
+                IconButton(onClick = onEdit) {
+                    Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.plan_edit))
+                }
+            }
             if (toggle) {
                 if (view == HouseView.LIST) {
                     IconButton(onClick = { onView(HouseView.PLAN) }) {
@@ -162,7 +171,7 @@ fun HouseContent(
 
             when (view) {
                 HouseView.PLAN -> {
-                    PlanBody(house, mayChange, zone, onSet, onAllOff, onRetry, onSettings = { settings = it })
+                    PlanBody(house, mayChange, zone, onSet, onAllOff, onRetry, onSettings = { settings = it }, onDraw = onEdit)
                 }
 
                 HouseView.LIST -> {
